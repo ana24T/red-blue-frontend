@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import GameLogo from '../../components/GameLogo';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
 
@@ -12,6 +13,29 @@ export default function JoinGamePage() {
   const [playerName, setPlayerName] = useState('');
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [waitingGames, setWaitingGames] = useState([]);
+  const [isLoadingGames, setIsLoadingGames] = useState(true);
+
+  const loadWaitingGames = useCallback(async () => {
+    try {
+      const response = await fetch(`${API_URL}/api/games?status=waiting&limit=5`);
+      const data = await response.json();
+
+      if (response.ok && Array.isArray(data.games)) {
+        setWaitingGames(data.games);
+      }
+    } catch {
+      setWaitingGames([]);
+    } finally {
+      setIsLoadingGames(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadWaitingGames();
+    const intervalId = setInterval(loadWaitingGames, 5000);
+    return () => clearInterval(intervalId);
+  }, [loadWaitingGames]);
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -65,18 +89,34 @@ export default function JoinGamePage() {
   }
 
   return (
-    <main className="min-h-screen flex items-center justify-center bg-slate-100 p-6">
-      <div className="bg-white p-8 rounded-2xl shadow-md max-w-md w-full space-y-6">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-bold text-slate-900">Join Game Session</h1>
-          <p className="text-sm text-slate-600">
-            Introdu codul de 9 caractere primit de la primul jucator.
+    <main className="min-h-screen flex items-center justify-center bg-gradient-to-br from-red-600 via-slate-900 to-blue-600 p-6">
+      <div className="bg-white border-4 border-black shadow-[8px_8px_0px_0px_#000] p-8 max-w-md w-full space-y-6">
+        <div className="flex items-center justify-between">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2 px-3 py-1.5 bg-white text-black text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#000] hover:bg-amber-300 hover:-translate-y-0.5 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all cursor-pointer"
+          >
+            <span>&larr;</span>
+            <span>Inapoi</span>
+          </Link>
+          <GameLogo compact />
+        </div>
+
+        <div className="space-y-1 border-b-2 border-black pb-4">
+          <h1 className="text-2xl font-black uppercase tracking-tight text-black">
+            Join Game Session
+          </h1>
+          <p className="text-sm font-medium text-slate-700">
+            Introdu codul de 9 caractere sau alege o camera activa din lista de mai jos.
           </p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-1">
-            <label htmlFor="code" className="block text-sm font-medium text-slate-700">
+          <div className="space-y-1.5">
+            <label
+              htmlFor="code"
+              className="block text-xs font-black uppercase tracking-wider text-black"
+            >
               Codul jocului
             </label>
             <input
@@ -86,14 +126,17 @@ export default function JoinGamePage() {
               value={code}
               onChange={(e) => setCode(e.target.value.toUpperCase())}
               placeholder="EX: A1B2C3D4E"
-              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-slate-900 font-mono tracking-widest uppercase focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-4 py-3 bg-white border-2 border-black text-black font-mono font-black tracking-widest uppercase focus:outline-none focus:bg-blue-50 shadow-[3px_3px_0px_0px_#000]"
               disabled={isLoading}
             />
           </div>
 
-          <div className="space-y-1">
-            <label htmlFor="playerName" className="block text-sm font-medium text-slate-700">
-              Numele tau
+          <div className="space-y-1.5">
+            <label
+              htmlFor="playerName"
+              className="block text-xs font-black uppercase tracking-wider text-black"
+            >
+              Numele tau (Jucator 2)
             </label>
             <input
               id="playerName"
@@ -101,13 +144,13 @@ export default function JoinGamePage() {
               value={playerName}
               onChange={(e) => setPlayerName(e.target.value)}
               placeholder="Ex: Maria"
-              className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-4 py-3 bg-white border-2 border-black text-black font-semibold focus:outline-none focus:bg-blue-50 shadow-[3px_3px_0px_0px_#000]"
               disabled={isLoading}
             />
           </div>
 
           {error && (
-            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700">
+            <div className="p-3 bg-red-100 border-2 border-black text-sm font-bold text-red-800 shadow-[3px_3px_0px_0px_#000]">
               {error}
             </div>
           )}
@@ -115,16 +158,59 @@ export default function JoinGamePage() {
           <button
             type="submit"
             disabled={isLoading}
-            className="w-full py-3 px-4 rounded-xl bg-slate-900 text-white font-semibold hover:bg-slate-800 disabled:opacity-50 transition"
+            className="w-full py-4 px-5 bg-blue-600 text-white font-black uppercase tracking-wider border-2 border-black shadow-[4px_4px_0px_0px_#000] hover:bg-blue-500 hover:-translate-y-0.5 hover:shadow-[6px_6px_0px_0px_#000] active:translate-x-[3px] active:translate-y-[3px] active:shadow-[1px_1px_0px_0px_#000] disabled:opacity-50 transition-all cursor-pointer"
           >
-            {isLoading ? 'Se cauta jocul...' : 'Intra in joc'}
+            {isLoading ? 'Se cauta camera...' : 'Intra in joc'}
           </button>
         </form>
 
-        <div className="text-center">
-          <Link href="/" className="text-sm text-slate-500 hover:text-slate-800">
-            Inapoi la pagina principala
-          </Link>
+        <div className="border-t-2 border-black pt-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xs font-black uppercase tracking-wider text-black">
+              Jocuri in asteptare
+            </h2>
+            <button
+              type="button"
+              onClick={loadWaitingGames}
+              className="px-2.5 py-1 bg-slate-100 text-black text-xs font-bold uppercase border-2 border-black shadow-[2px_2px_0px_0px_#000] hover:bg-amber-300 active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all cursor-pointer"
+            >
+              Actualizeaza
+            </button>
+          </div>
+
+          {isLoadingGames ? (
+            <p className="text-xs font-medium text-slate-600">Se cauta camere disponibile...</p>
+          ) : waitingGames.length === 0 ? (
+            <div className="p-3 bg-slate-100 border-2 border-dashed border-black text-xs font-medium text-slate-600 text-center">
+              Nu exista jocuri in asteptare momentan.
+            </div>
+          ) : (
+            <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+              {waitingGames.map((item) => (
+                <button
+                  key={item.guid}
+                  type="button"
+                  onClick={() => {
+                    setCode(item.code || '');
+                    setError('');
+                  }}
+                  className="w-full p-3 bg-slate-50 border-2 border-black shadow-[3px_3px_0px_0px_#000] hover:bg-amber-200 hover:-translate-y-0.5 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all flex items-center justify-between text-left cursor-pointer"
+                >
+                  <div>
+                    <p className="text-xs font-black text-black uppercase">
+                      {item.player1?.name}
+                    </p>
+                    <p className="text-xs font-mono font-bold text-slate-700 tracking-wider">
+                      {item.code}
+                    </p>
+                  </div>
+                  <span className="px-2 py-1 bg-blue-600 text-white text-[11px] font-black uppercase border-2 border-black">
+                    Alege
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </main>
