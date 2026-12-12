@@ -1,9 +1,10 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import GameLogo from '../../../components/GameLogo';
+import { createGameSocket } from '../../../lib/socket';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
 
@@ -28,14 +29,24 @@ const STATUS_CONFIG = {
 
 const TOTAL_ROUNDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
+function formatPoints(points) {
+  if (points > 0) {
+    return `+${points}`;
+  }
+  return `${points}`;
+}
+
 function GameContent() {
   const params = useParams();
   const guid = params?.guid;
+  const socketRef = useRef(null);
 
   const [game, setGame] = useState(null);
   const [currentPlayer, setCurrentPlayer] = useState(null);
   const [error, setError] = useState('');
+  const [socketError, setSocketError] = useState('');
   const [isLoading, setIsLoading] = useState(true);
+  const [isConnected, setIsConnected] = useState(false);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -45,22 +56,22 @@ function GameContent() {
 
     let isMounted = true;
 
-    async function fetchGame() {
+    const savedPlayer = sessionStorage.getItem(`redblue_player_${guid}`);
+    if (savedPlayer) {
+      try {
+        setCurrentPlayer(JSON.parse(savedPlayer));
+      } catch {
+        setCurrentPlayer(null);
+      }
+    }
+
+    async function fetchInitialGame() {
       try {
         const response = await fetch(`${API_URL}/api/games/${guid}`);
         const data = await response.json();
 
         if (!isMounted) {
           return;
-        }
-
-        const savedPlayer = sessionStorage.getItem(`redblue_player_${guid}`);
-        if (savedPlayer) {
-          try {
-            setCurrentPlayer(JSON.parse(savedPlayer));
-          } catch {
-            setCurrentPlayer(null);
-          }
         }
 
         if (!response.ok) {
@@ -80,12 +91,49 @@ function GameContent() {
       }
     }
 
-    fetchGame();
-    const intervalId = setInterval(fetchGame, 3000);
+    fetchInitialGame();
+
+    const socket = createGameSocket();
+    socketRef.current = socket;
+
+    socket.on('connect', () => {
+      if (!isMounted) {
+        return;
+      }
+      setIsConnected(true);
+      socket.emit('join_game', { guid });
+    });
+
+    socket.on('disconnect', () => {
+      if (isMounted) {
+        setIsConnected(false);
+      }
+    });
+
+    socket.on('game_state', (updatedGame) => {
+      if (isMounted) {
+        setGame(updatedGame);
+        setSocketError('');
+        setIsLoading(false);
+      }
+    });
+
+    socket.on('game_error', (payload) => {
+      if (isMounted && payload?.error) {
+        setSocketError(payload.error);
+      }
+    });
+
+    socket.connect();
 
     return () => {
       isMounted = false;
-      clearInterval(intervalId);
+      socket.off('connect');
+      socket.off('disconnect');
+      socket.off('game_state');
+      socket.off('game_error');
+      socket.disconnect();
+      socketRef.current = null;
     };
   }, [guid]);
 
@@ -101,6 +149,19 @@ function GameContent() {
     } catch {
       setCopied(false);
     }
+  }
+
+  function handleSelectChoice(choice) {
+    if (!socketRef.current || !game?.guid || !currentPlayer?.role) {
+      return;
+    }
+
+    setSocketError('');
+    socketRef.current.emit('submit_choice', {
+      guid: game.guid,
+      role: currentPlayer.role,
+      choice,
+    });
   }
 
   if (isLoading) {
@@ -135,6 +196,34 @@ function GameContent() {
     badgeClass: 'bg-slate-200 text-black',
   };
 
+  const completedRounds = (game.rounds || [])
+    .filter((r) => r.player1Choice && r.player2Choice)
+    .sort((a, b) => a.roundNumber - b.roundNumber);
+
+  const lastCompletedRound =
+    completedRounds.length > 0 ? completedRounds[completedRounds.length - 1] : null;
+
+  const currentRoundData =
+    (game.rounds || []).find((r) => r.roundNumber === game.currentRound) || null;
+
+  const isPlayer1 = currentPlayer?.role === 'player1';
+  const isPlayer2 = currentPlayer?.role === 'player2';
+  const isParticipant = isPlayer1 || isPlayer2;
+
+  const p1Submitted = Boolean(
+    currentRoundData?.player1Submitted || currentRoundData?.player1Choice
+  );
+  const p2Submitted = Boolean(
+    currentRoundData?.player2Submitted || currentRoundData?.player2Choice
+  );
+
+  const mySubmitted = isPlayer1 ? p1Submitted : isPlayer2 ? p2Submitted : false;
+  const opponentSubmitted = isPlayer1 ? p2Submitted : isPlayer2 ? p1Submitted : false;
+
+  const isDoubleRound = game.currentRound >= 9;
+  const p1Won = game.player1.score > 0;
+  const p2Won = (game.player2?.score ?? 0) > 0;
+
   return (
     <main className="min-h-screen flex items-center justify-center bg-gradient-to-br from-red-600 via-slate-900 to-blue-600 p-6">
       <div className="bg-white border-4 border-black shadow-[8px_8px_0px_0px_#000] p-6 sm:p-8 max-w-2xl w-full space-y-6">
@@ -154,14 +243,23 @@ function GameContent() {
             </h1>
           </div>
 
-          <span
-            className={`px-3 py-1 text-xs font-black uppercase tracking-wider border-2 border-black shadow-[2px_2px_0px_0px_#000] ${statusInfo.badgeClass}`}
-          >
-            {statusInfo.label}
-          </span>
+          <div className="flex items-center gap-2">
+            <span
+              className={`px-2.5 py-1 text-[11px] font-black uppercase border-2 border-black ${
+                isConnected ? 'bg-emerald-300 text-black' : 'bg-slate-200 text-slate-600'
+              }`}
+            >
+              {isConnected ? 'LIVE' : 'OFFLINE'}
+            </span>
+            <span
+              className={`px-3 py-1 text-xs font-black uppercase tracking-wider border-2 border-black shadow-[2px_2px_0px_0px_#000] ${statusInfo.badgeClass}`}
+            >
+              {statusInfo.label}
+            </span>
+          </div>
         </div>
 
-        {game.code && (
+        {game.status === 'waiting' && game.code && (
           <div className="p-4 bg-slate-100 border-2 border-black shadow-[4px_4px_0px_0px_#000] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-black uppercase tracking-wider text-black">
@@ -193,17 +291,28 @@ function GameContent() {
           <div className="border-2 border-black bg-red-50 shadow-[4px_4px_0px_0px_#000]">
             <div className="bg-red-600 text-white px-3 py-2 border-b-2 border-black flex items-center justify-between">
               <span className="text-xs font-black uppercase tracking-wider">Jucator 1</span>
-              {currentPlayer?.role === 'player1' && (
+              {isPlayer1 && (
                 <span className="px-2 py-0.5 bg-amber-300 text-black text-[10px] font-black uppercase border border-black">
                   TU
                 </span>
               )}
             </div>
-            <div className="p-4 space-y-1">
+            <div className="p-4 flex items-center justify-between gap-2">
               <p className="text-xl font-black text-black truncate">{game.player1.name}</p>
-              <p className="text-sm font-bold text-slate-700">
-                Scor: <span className="text-black font-black">{game.player1.score}</span>
-              </p>
+              <div className="text-right shrink-0">
+                <p className="text-[10px] font-black uppercase text-slate-600">Scor total</p>
+                <p
+                  className={`text-2xl font-black ${
+                    game.player1.score > 0
+                      ? 'text-emerald-700'
+                      : game.player1.score < 0
+                        ? 'text-red-700'
+                        : 'text-black'
+                  }`}
+                >
+                  {formatPoints(game.player1.score)}
+                </p>
+              </div>
             </div>
           </div>
 
@@ -216,40 +325,60 @@ function GameContent() {
           <div className="border-2 border-black bg-blue-50 shadow-[4px_4px_0px_0px_#000]">
             <div className="bg-blue-600 text-white px-3 py-2 border-b-2 border-black flex items-center justify-between">
               <span className="text-xs font-black uppercase tracking-wider">Jucator 2</span>
-              {currentPlayer?.role === 'player2' && (
+              {isPlayer2 && (
                 <span className="px-2 py-0.5 bg-amber-300 text-black text-[10px] font-black uppercase border border-black">
                   TU
                 </span>
               )}
             </div>
-            <div className="p-4 space-y-1">
+            <div className="p-4 flex items-center justify-between gap-2">
               <p className="text-xl font-black text-black truncate">
                 {game.player2?.name || 'Se asteapta...'}
               </p>
-              <p className="text-sm font-bold text-slate-700">
-                Scor: <span className="text-black font-black">{game.player2?.score ?? 0}</span>
-              </p>
+              <div className="text-right shrink-0">
+                <p className="text-[10px] font-black uppercase text-slate-600">Scor total</p>
+                <p
+                  className={`text-2xl font-black ${
+                    (game.player2?.score ?? 0) > 0
+                      ? 'text-emerald-700'
+                      : (game.player2?.score ?? 0) < 0
+                        ? 'text-red-700'
+                        : 'text-black'
+                  }`}
+                >
+                  {formatPoints(game.player2?.score ?? 0)}
+                </p>
+              </div>
             </div>
           </div>
         </div>
 
-        <div className="p-4 bg-slate-50 border-2 border-black shadow-[4px_4px_0px_0px_#000] space-y-3">
-          <div className="flex items-center justify-between">
+        <div className="p-4 bg-slate-50 border-2 border-black shadow-[4px_4px_0px_0px_#000] space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-black uppercase tracking-wider text-black">
               Progres runde
             </p>
-            <p className="text-xs font-black uppercase text-slate-700">
-              Runda {game.currentRound} / 10
-            </p>
+            <div className="flex items-center gap-2">
+              {game.status === 'in_progress' && isDoubleRound && (
+                <span className="px-2 py-0.5 bg-amber-300 text-black text-[11px] font-black uppercase border-2 border-black">
+                  Puncte duble x2
+                </span>
+              )}
+              <p className="text-xs font-black uppercase text-slate-700">
+                {game.status === 'finished' ? '10 / 10 incheiate' : `Runda ${game.currentRound} / 10`}
+              </p>
+            </div>
           </div>
 
           <div className="grid grid-cols-5 sm:grid-cols-10 gap-1.5">
             {TOTAL_ROUNDS.map((round) => {
-              const isPast = round < game.currentRound;
-              const isCurrent = round === game.currentRound;
+              const isCompleted =
+                game.status === 'finished' || round < game.currentRound;
+              const isCurrent =
+                game.status !== 'finished' && round === game.currentRound;
 
               let boxClass = 'bg-white text-slate-400';
-              if (isPast) {
+              if (isCompleted) {
                 boxClass = 'bg-black text-white';
               } else if (isCurrent) {
                 boxClass = 'bg-amber-300 text-black shadow-[2px_2px_0px_0px_#000]';
@@ -258,20 +387,214 @@ function GameContent() {
               return (
                 <div
                   key={round}
-                  className={`py-2 text-center text-xs font-black border-2 border-black select-none ${boxClass}`}
+                  className={`py-1.5 text-center text-xs font-black border-2 border-black select-none ${boxClass}`}
                 >
                   {round}
+                  {round >= 9 ? ' x2' : ''}
                 </div>
               );
             })}
           </div>
 
-          <p className="text-sm font-semibold text-slate-700 text-center pt-1">
-            {game.status === 'waiting'
-              ? 'Trimite codul de mai sus celuilalt jucator pentru a incepe duelul.'
-              : 'Ambii jucatori sunt pregatiti. Zona de alegere RED / BLUE va fi activa prin WebSockets.'}
-          </p>
+          {socketError && (
+            <div className="p-3 bg-red-100 border-2 border-black text-xs font-bold text-red-800">
+              {socketError}
+            </div>
+          )}
+
+          {lastCompletedRound && (
+            <div className="p-3 bg-white border-2 border-black shadow-[3px_3px_0px_0px_#000] flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-black uppercase text-black">
+                Rezultat runda {lastCompletedRound.roundNumber}
+                {lastCompletedRound.multiplier > 1 ? ' (x2)' : ''}:
+              </span>
+              <span className="font-bold text-slate-800">
+                {game.player1.name}:{' '}
+                <strong
+                  className={
+                    lastCompletedRound.player1Choice === 'RED' ? 'text-red-600' : 'text-blue-600'
+                  }
+                >
+                  {lastCompletedRound.player1Choice}
+                </strong>{' '}
+                ({formatPoints(lastCompletedRound.player1Points)})
+              </span>
+              <span className="font-bold text-slate-800">
+                {game.player2?.name}:{' '}
+                <strong
+                  className={
+                    lastCompletedRound.player2Choice === 'RED' ? 'text-red-600' : 'text-blue-600'
+                  }
+                >
+                  {lastCompletedRound.player2Choice}
+                </strong>{' '}
+                ({formatPoints(lastCompletedRound.player2Points)})
+              </span>
+            </div>
+          )}
+
+          {game.status === 'waiting' && (
+            <p className="text-sm font-semibold text-slate-700 text-center pt-1">
+              Trimite codul de mai sus celuilalt jucator pentru a incepe duelul.
+            </p>
+          )}
+
+          {game.status === 'in_progress' && isParticipant && (
+            <div className="space-y-3 pt-2 border-t-2 border-black">
+              {mySubmitted ? (
+                <div className="p-3 bg-amber-100 border-2 border-black text-center text-sm font-black text-black uppercase">
+                  Alegerea ta pentru runda {game.currentRound} a fost trimisa. Se asteapta adversarul...
+                </div>
+              ) : (
+                <>
+                  <p className="text-xs font-black uppercase tracking-wider text-center text-black">
+                    {opponentSubmitted
+                      ? `Adversarul a ales deja in runda ${game.currentRound}! Trimite alegerea ta:`
+                      : `Runda ${game.currentRound}: alege cartea ta`}
+                  </p>
+                  <div className="grid grid-cols-2 gap-4">
+                    <button
+                      type="button"
+                      onClick={() => handleSelectChoice('RED')}
+                      disabled={!isConnected}
+                      className="py-4 px-5 bg-red-600 text-white font-black text-lg uppercase tracking-wider border-2 border-black shadow-[4px_4px_0px_0px_#000] hover:bg-red-500 hover:-translate-y-0.5 hover:shadow-[6px_6px_0px_0px_#000] active:translate-x-[3px] active:translate-y-[3px] active:shadow-[1px_1px_0px_0px_#000] disabled:opacity-50 transition-all cursor-pointer"
+                    >
+                      RED
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectChoice('BLUE')}
+                      disabled={!isConnected}
+                      className="py-4 px-5 bg-blue-600 text-white font-black text-lg uppercase tracking-wider border-2 border-black shadow-[4px_4px_0px_0px_#000] hover:bg-blue-500 hover:-translate-y-0.5 hover:shadow-[6px_6px_0px_0px_#000] active:translate-x-[3px] active:translate-y-[3px] active:shadow-[1px_1px_0px_0px_#000] disabled:opacity-50 transition-all cursor-pointer"
+                    >
+                      BLUE
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
+          {game.status === 'finished' && (
+            <div className="p-5 bg-white border-2 border-black shadow-[4px_4px_0px_0px_#000] space-y-4">
+              <div className="text-center space-y-1">
+                <p className="text-lg font-black uppercase tracking-wider text-black">
+                  Partida s-a incheiat!
+                </p>
+                <p className="text-xs font-semibold text-slate-600">
+                  Conditie de castig: scor final strict pozitiv (&gt; 0)
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div
+                  className={`p-4 border-2 border-black text-center space-y-1 ${
+                    p1Won ? 'bg-emerald-100' : 'bg-red-100'
+                  }`}
+                >
+                  <p className="text-xs font-black uppercase text-black">{game.player1.name}</p>
+                  <p className="text-2xl font-black text-black">
+                    {formatPoints(game.player1.score)} puncte
+                  </p>
+                  <span
+                    className={`inline-block px-3 py-1 text-xs font-black uppercase border-2 border-black ${
+                      p1Won ? 'bg-emerald-400 text-black' : 'bg-red-600 text-white'
+                    }`}
+                  >
+                    {p1Won ? 'CASTIGATOR' : 'PIERZATOR'}
+                  </span>
+                </div>
+
+                <div
+                  className={`p-4 border-2 border-black text-center space-y-1 ${
+                    p2Won ? 'bg-emerald-100' : 'bg-red-100'
+                  }`}
+                >
+                  <p className="text-xs font-black uppercase text-black">{game.player2?.name}</p>
+                  <p className="text-2xl font-black text-black">
+                    {formatPoints(game.player2?.score ?? 0)} puncte
+                  </p>
+                  <span
+                    className={`inline-block px-3 py-1 text-xs font-black uppercase border-2 border-black ${
+                      p2Won ? 'bg-emerald-400 text-black' : 'bg-red-600 text-white'
+                    }`}
+                  >
+                    {p2Won ? 'CASTIGATOR' : 'PIERZATOR'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="text-center pt-1">
+                <Link
+                  href="/create"
+                  className="inline-block py-3 px-6 bg-amber-300 text-black text-xs font-black uppercase tracking-wider border-2 border-black shadow-[4px_4px_0px_0px_#000] hover:bg-amber-400 hover:-translate-y-0.5 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all cursor-pointer"
+                >
+                  Joaca o partida noua
+                </Link>
+              </div>
+            </div>
+          )}
         </div>
+
+        {completedRounds.length > 0 && (
+          <div className="border-2 border-black bg-white shadow-[4px_4px_0px_0px_#000] overflow-hidden">
+            <div className="bg-black text-white px-4 py-2 text-xs font-black uppercase tracking-wider flex items-center justify-between">
+              <span>Istoric runde</span>
+              <span>{completedRounds.length} / 10</span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-100 border-b-2 border-black font-black uppercase text-black">
+                    <th className="py-2 px-3 border-r border-black">Runda</th>
+                    <th className="py-2 px-3 border-r border-black">{game.player1.name}</th>
+                    <th className="py-2 px-3 border-r border-black">Puncte P1</th>
+                    <th className="py-2 px-3 border-r border-black">{game.player2?.name}</th>
+                    <th className="py-2 px-3">Puncte P2</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {completedRounds.map((round) => (
+                    <tr key={round.roundNumber} className="border-b border-slate-300 font-bold">
+                      <td className="py-2 px-3 border-r border-black font-black">
+                        #{round.roundNumber}
+                        {round.multiplier > 1 ? ' (x2)' : ''}
+                      </td>
+                      <td
+                        className={`py-2 px-3 border-r border-black font-black ${
+                          round.player1Choice === 'RED' ? 'text-red-600' : 'text-blue-600'
+                        }`}
+                      >
+                        {round.player1Choice}
+                      </td>
+                      <td
+                        className={`py-2 px-3 border-r border-black font-black ${
+                          round.player1Points > 0 ? 'text-emerald-700' : 'text-red-700'
+                        }`}
+                      >
+                        {formatPoints(round.player1Points)}
+                      </td>
+                      <td
+                        className={`py-2 px-3 border-r border-black font-black ${
+                          round.player2Choice === 'RED' ? 'text-red-600' : 'text-blue-600'
+                        }`}
+                      >
+                        {round.player2Choice}
+                      </td>
+                      <td
+                        className={`py-2 px-3 font-black ${
+                          round.player2Points > 0 ? 'text-emerald-700' : 'text-red-700'
+                        }`}
+                      >
+                        {formatPoints(round.player2Points)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
 
         <p className="text-[11px] font-mono text-slate-500 text-center break-all">
           ID sesiune: {game.guid}
