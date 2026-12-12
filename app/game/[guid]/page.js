@@ -47,7 +47,9 @@ function GameContent() {
   const [socketError, setSocketError] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [isConnected, setIsConnected] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [toastMessage, setToastMessage] = useState('');
 
   useEffect(() => {
     if (!guid) {
@@ -144,10 +146,33 @@ function GameContent() {
 
     try {
       await navigator.clipboard.writeText(game.code);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      setCopiedCode(true);
+      setToastMessage('Codul camerei a fost copiat!');
+      setTimeout(() => {
+        setCopiedCode(false);
+        setToastMessage('');
+      }, 2200);
     } catch {
-      setCopied(false);
+      setCopiedCode(false);
+    }
+  }
+
+  async function handleCopyLink() {
+    if (!game?.code) {
+      return;
+    }
+
+    try {
+      const inviteUrl = `${window.location.origin}/join?code=${game.code}`;
+      await navigator.clipboard.writeText(inviteUrl);
+      setCopiedLink(true);
+      setToastMessage('Link-ul de invitatie a fost copiat!');
+      setTimeout(() => {
+        setCopiedLink(false);
+        setToastMessage('');
+      }, 2500);
+    } catch {
+      setCopiedLink(false);
     }
   }
 
@@ -226,6 +251,12 @@ function GameContent() {
 
   return (
     <main className="min-h-screen flex items-center justify-center bg-gradient-to-br from-red-600 via-slate-900 to-blue-600 p-6">
+      {toastMessage && (
+        <div className="fixed bottom-5 right-5 z-50 px-4 py-3 bg-amber-300 text-black text-xs font-black uppercase tracking-wider border-2 border-black shadow-[4px_4px_0px_0px_#000]">
+          {toastMessage}
+        </div>
+      )}
+
       <div className="bg-white border-4 border-black shadow-[8px_8px_0px_0px_#000] p-6 sm:p-8 max-w-2xl w-full space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-black pb-4">
           <Link
@@ -265,13 +296,22 @@ function GameContent() {
               <p className="text-xs font-black uppercase tracking-wider text-black">
                 Cod camera (9 caractere)
               </p>
-              <button
-                type="button"
-                onClick={handleCopyCode}
-                className="py-1.5 px-4 bg-black text-white text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#fbbf24] hover:bg-amber-300 hover:text-black hover:shadow-[3px_3px_0px_0px_#000] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all cursor-pointer"
-              >
-                {copied ? 'Copiat!' : 'Copiaza codul'}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleCopyCode}
+                  className="py-1.5 px-3.5 bg-black text-white text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#fbbf24] hover:bg-amber-300 hover:text-black hover:shadow-[3px_3px_0px_0px_#000] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all cursor-pointer"
+                >
+                  {copiedCode ? 'Cod copiat!' : 'Copiaza codul'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCopyLink}
+                  className="py-1.5 px-3.5 bg-blue-600 text-white text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#000] hover:bg-blue-500 hover:-translate-y-0.5 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all cursor-pointer"
+                >
+                  {copiedLink ? 'Link copiat!' : 'Copiaza link'}
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-9 gap-1.5 sm:gap-2">
@@ -435,7 +475,7 @@ function GameContent() {
 
           {game.status === 'waiting' && (
             <p className="text-sm font-semibold text-slate-700 text-center pt-1">
-              Trimite codul de mai sus celuilalt jucator pentru a incepe duelul.
+              Trimite codul sau link-ul de invitatie celuilalt jucator pentru a incepe duelul.
             </p>
           )}
 

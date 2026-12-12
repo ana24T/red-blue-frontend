@@ -1,20 +1,34 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useCallback, useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import GameLogo from '../../components/GameLogo';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
 
-export default function JoinGamePage() {
+function JoinGameContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const urlCode = searchParams.get('code');
+
   const [code, setCode] = useState('');
   const [playerName, setPlayerName] = useState('');
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [prefilledFromLink, setPrefilledFromLink] = useState(false);
   const [waitingGames, setWaitingGames] = useState([]);
   const [isLoadingGames, setIsLoadingGames] = useState(true);
+
+  useEffect(() => {
+    if (urlCode) {
+      const cleaned = urlCode.trim().toUpperCase().slice(0, 9);
+      if (cleaned.length > 0) {
+        setCode(cleaned);
+        setPrefilledFromLink(true);
+      }
+    }
+  }, [urlCode]);
 
   const loadWaitingGames = useCallback(async () => {
     try {
@@ -111,6 +125,12 @@ export default function JoinGamePage() {
           </p>
         </div>
 
+        {prefilledFromLink && (
+          <div className="p-2.5 bg-amber-300 border-2 border-black text-xs font-black uppercase text-black text-center shadow-[3px_3px_0px_0px_#000]">
+            Cod preluat automat din link-ul de invitatie
+          </div>
+        )}
+
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
             <label
@@ -124,7 +144,10 @@ export default function JoinGamePage() {
               type="text"
               maxLength={9}
               value={code}
-              onChange={(e) => setCode(e.target.value.toUpperCase())}
+              onChange={(e) => {
+                setCode(e.target.value.toUpperCase());
+                setPrefilledFromLink(false);
+              }}
               placeholder="EX: A1B2C3D4E"
               className="w-full px-4 py-3 bg-white border-2 border-black text-black font-mono font-black tracking-widest uppercase focus:outline-none focus:bg-blue-50 shadow-[3px_3px_0px_0px_#000]"
               disabled={isLoading}
@@ -192,6 +215,7 @@ export default function JoinGamePage() {
                   type="button"
                   onClick={() => {
                     setCode(item.code || '');
+                    setPrefilledFromLink(false);
                     setError('');
                   }}
                   className="w-full p-3 bg-slate-50 border-2 border-black shadow-[3px_3px_0px_0px_#000] hover:bg-amber-200 hover:-translate-y-0.5 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all flex items-center justify-between text-left cursor-pointer"
@@ -214,5 +238,21 @@ export default function JoinGamePage() {
         </div>
       </div>
     </main>
+  );
+}
+
+export default function JoinGamePage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="min-h-screen flex items-center justify-center bg-gradient-to-br from-red-600 via-slate-900 to-blue-600 p-6">
+          <div className="bg-white border-4 border-black shadow-[8px_8px_0px_0px_#000] p-8 font-black uppercase tracking-wider text-black">
+            Se incarca pagina...
+          </div>
+        </main>
+      }
+    >
+      <JoinGameContent />
+    </Suspense>
   );
 }
