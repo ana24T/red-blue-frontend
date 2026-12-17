@@ -5,6 +5,11 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import GameLogo from '../../../components/GameLogo';
 import { createGameSocket } from '../../../lib/socket';
+import {
+  playGameOverSound,
+  playRevealSound,
+  playSelectSound,
+} from '../../../lib/soundEffects';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
 
@@ -40,6 +45,11 @@ function GameContent() {
   const params = useParams();
   const guid = params?.guid;
   const socketRef = useRef(null);
+  const prevCompletedCountRef = useRef(null);
+  const prevStatusRef = useRef(null);
+  const soundEnabledRef = useRef(true);
+  const roleRef = useRef(null);
+  const toastTimeoutRef = useRef(null);
 
   const [game, setGame] = useState(null);
   const [currentPlayer, setCurrentPlayer] = useState(null);
@@ -50,6 +60,42 @@ function GameContent() {
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
+  const [soundEnabled, setSoundEnabled] = useState(true);
+
+  useEffect(() => {
+    try {
+      const savedSound = localStorage.getItem('redblue_sound');
+      if (savedSound === 'off') {
+        setSoundEnabled(false);
+        soundEnabledRef.current = false;
+      }
+    } catch {}
+
+    return () => {
+      if (toastTimeoutRef.current) {
+        clearTimeout(toastTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  function toggleSound() {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    soundEnabledRef.current = next;
+    try {
+      localStorage.setItem('redblue_sound', next ? 'on' : 'off');
+    } catch {}
+  }
+
+  function triggerToast(message) {
+    setToastMessage(message);
+    if (toastTimeoutRef.current) {
+      clearTimeout(toastTimeoutRef.current);
+    }
+    toastTimeoutRef.current = setTimeout(() => {
+      setToastMessage('');
+    }, 2400);
+  }
 
   useEffect(() => {
     if (!guid) {
@@ -57,14 +103,23 @@ function GameContent() {
     }
 
     let isMounted = true;
+    let hasReceivedSocketState = false;
+    prevCompletedCountRef.current = null;
+    prevStatusRef.current = null;
 
-    const savedPlayer = sessionStorage.getItem(`redblue_player_${guid}`);
-    if (savedPlayer) {
-      try {
-        setCurrentPlayer(JSON.parse(savedPlayer));
-      } catch {
+    try {
+      const savedPlayer = sessionStorage.getItem(`redblue_player_${guid}`);
+      if (savedPlayer) {
+        const parsed = JSON.parse(savedPlayer);
+        setCurrentPlayer(parsed);
+        roleRef.current = parsed?.role || null;
+      } else {
         setCurrentPlayer(null);
+        roleRef.current = null;
       }
+    } catch {
+      setCurrentPlayer(null);
+      roleRef.current = null;
     }
 
     async function fetchInitialGame() {
@@ -72,7 +127,7 @@ function GameContent() {
         const response = await fetch(`${API_URL}/api/games/${guid}`);
         const data = await response.json();
 
-        if (!isMounted) {
+        if (!isMounted || hasReceivedSocketState) {
           return;
         }
 
@@ -82,11 +137,17 @@ function GameContent() {
           return;
         }
 
+        const initialCompleted = (data.rounds || []).filter(
+          (r) => r.player1Choice && r.player2Choice
+        );
+        prevCompletedCountRef.current = initialCompleted.length;
+        prevStatusRef.current = data.status;
+
         setGame(data);
         setError('');
         setIsLoading(false);
       } catch {
-        if (isMounted) {
+        if (isMounted && !hasReceivedSocketState) {
           setError('Nu se poate conecta la server.');
           setIsLoading(false);
         }
@@ -113,11 +174,45 @@ function GameContent() {
     });
 
     socket.on('game_state', (updatedGame) => {
-      if (isMounted) {
-        setGame(updatedGame);
-        setSocketError('');
-        setIsLoading(false);
+      if (!isMounted) {
+        return;
       }
+
+      hasReceivedSocketState = true;
+
+      const completed = (updatedGame.rounds || [])
+        .filter((r) => r.player1Choice && r.player2Choice)
+        .sort((a, b) => a.roundNumber - b.roundNumber);
+
+      if (soundEnabledRef.current) {
+        if (
+          prevStatusRef.current !== null &&
+          updatedGame.status === 'finished' &&
+          prevStatusRef.current !== 'finished'
+        ) {
+          const myScore =
+            roleRef.current === 'player2'
+              ? updatedGame.player2?.score ?? 0
+              : updatedGame.player1.score;
+          playGameOverSound(myScore > 0);
+        } else if (
+          prevCompletedCountRef.current !== null &&
+          completed.length > prevCompletedCountRef.current
+        ) {
+          const newest = completed[completed.length - 1];
+          const myPoints =
+            roleRef.current === 'player2' ? newest.player2Points : newest.player1Points;
+          playRevealSound(myPoints);
+        }
+      }
+
+      prevCompletedCountRef.current = completed.length;
+      prevStatusRef.current = updatedGame.status;
+
+      setGame(updatedGame);
+      setError('');
+      setSocketError('');
+      setIsLoading(false);
     });
 
     socket.on('game_error', (payload) => {
@@ -147,10 +242,9 @@ function GameContent() {
     try {
       await navigator.clipboard.writeText(game.code);
       setCopiedCode(true);
-      setToastMessage('Codul camerei a fost copiat!');
+      triggerToast('Codul camerei a fost copiat!');
       setTimeout(() => {
         setCopiedCode(false);
-        setToastMessage('');
       }, 2200);
     } catch {
       setCopiedCode(false);
@@ -166,19 +260,40 @@ function GameContent() {
       const inviteUrl = `${window.location.origin}/join?code=${game.code}`;
       await navigator.clipboard.writeText(inviteUrl);
       setCopiedLink(true);
-      setToastMessage('Link-ul de invitatie a fost copiat!');
+      triggerToast('Link-ul de invitatie a fost copiat!');
       setTimeout(() => {
         setCopiedLink(false);
-        setToastMessage('');
-      }, 2500);
+      }, 2200);
     } catch {
       setCopiedLink(false);
     }
   }
 
   function handleSelectChoice(choice) {
-    if (!socketRef.current || !game?.guid || !currentPlayer?.role) {
+    if (
+      !socketRef.current ||
+      !game?.guid ||
+      !currentPlayer?.role ||
+      !isConnected ||
+      game.status !== 'in_progress'
+    ) {
       return;
+    }
+
+    const activeRound = (game.rounds || []).find(
+      (r) => r.roundNumber === game.currentRound
+    );
+    const alreadySubmitted =
+      currentPlayer.role === 'player1'
+        ? Boolean(activeRound?.player1Submitted || activeRound?.player1Choice)
+        : Boolean(activeRound?.player2Submitted || activeRound?.player2Choice);
+
+    if (alreadySubmitted) {
+      return;
+    }
+
+    if (soundEnabled) {
+      playSelectSound();
     }
 
     setSocketError('');
@@ -274,7 +389,17 @@ function GameContent() {
             </h1>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleSound}
+              className={`px-2.5 py-1 text-[11px] font-black uppercase border-2 border-black shadow-[2px_2px_0px_0px_#000] hover:bg-amber-300 active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all cursor-pointer ${
+                soundEnabled ? 'bg-white text-black' : 'bg-slate-200 text-slate-600'
+              }`}
+            >
+              {soundEnabled ? 'Sunet ON' : 'Sunet OFF'}
+            </button>
+
             <span
               className={`px-2.5 py-1 text-[11px] font-black uppercase border-2 border-black ${
                 isConnected ? 'bg-emerald-300 text-black' : 'bg-slate-200 text-slate-600'
@@ -282,6 +407,7 @@ function GameContent() {
             >
               {isConnected ? 'LIVE' : 'OFFLINE'}
             </span>
+
             <span
               className={`px-3 py-1 text-xs font-black uppercase tracking-wider border-2 border-black shadow-[2px_2px_0px_0px_#000] ${statusInfo.badgeClass}`}
             >
@@ -327,68 +453,148 @@ function GameContent() {
           </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-center gap-4">
-          <div className="border-2 border-black bg-red-50 shadow-[4px_4px_0px_0px_#000]">
-            <div className="bg-red-600 text-white px-3 py-2 border-b-2 border-black flex items-center justify-between">
+        <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-stretch gap-4">
+          <div className="border-2 border-black bg-red-50 shadow-[4px_4px_0px_0px_#000] flex flex-col justify-between">
+            <div className="bg-red-600 text-white px-3 py-2 border-b-2 border-black flex items-center justify-between gap-2">
               <span className="text-xs font-black uppercase tracking-wider">Jucator 1</span>
-              {isPlayer1 && (
-                <span className="px-2 py-0.5 bg-amber-300 text-black text-[10px] font-black uppercase border border-black">
-                  TU
-                </span>
-              )}
-            </div>
-            <div className="p-4 flex items-center justify-between gap-2">
-              <p className="text-xl font-black text-black truncate">{game.player1.name}</p>
-              <div className="text-right shrink-0">
-                <p className="text-[10px] font-black uppercase text-slate-600">Scor total</p>
-                <p
-                  className={`text-2xl font-black ${
-                    game.player1.score > 0
-                      ? 'text-emerald-700'
-                      : game.player1.score < 0
-                        ? 'text-red-700'
-                        : 'text-black'
-                  }`}
-                >
-                  {formatPoints(game.player1.score)}
-                </p>
+              <div className="flex items-center gap-1.5">
+                {game.status === 'in_progress' && (
+                  <span
+                    className={`px-2 py-0.5 text-[10px] font-black uppercase border border-black ${
+                      p1Submitted
+                        ? 'bg-emerald-300 text-black'
+                        : 'bg-white text-black animate-pulse'
+                    }`}
+                  >
+                    {p1Submitted ? 'Pregatit ✓' : 'Gandeste...'}
+                  </span>
+                )}
+                {isPlayer1 && (
+                  <span className="px-2 py-0.5 bg-amber-300 text-black text-[10px] font-black uppercase border border-black">
+                    TU
+                  </span>
+                )}
               </div>
+            </div>
+
+            <div className="p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xl font-black text-black truncate">{game.player1.name}</p>
+                <div className="text-right shrink-0">
+                  <p className="text-[10px] font-black uppercase text-slate-600">Scor total</p>
+                  <p
+                    className={`text-2xl font-black ${
+                      game.player1.score > 0
+                        ? 'text-emerald-700'
+                        : game.player1.score < 0
+                          ? 'text-red-700'
+                          : 'text-black'
+                    }`}
+                  >
+                    {formatPoints(game.player1.score)}
+                  </p>
+                </div>
+              </div>
+
+              {lastCompletedRound && (
+                <div className="pt-2 border-t border-black/20 flex items-center justify-between text-[11px] font-black uppercase">
+                  <span className="text-slate-600">
+                    Runda #{lastCompletedRound.roundNumber}:
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className={`px-2 py-0.5 text-white border border-black ${
+                        lastCompletedRound.player1Choice === 'RED' ? 'bg-red-600' : 'bg-blue-600'
+                      }`}
+                    >
+                      {lastCompletedRound.player1Choice}
+                    </span>
+                    <span
+                      className={
+                        lastCompletedRound.player1Points > 0 ? 'text-emerald-700' : 'text-red-700'
+                      }
+                    >
+                      ({formatPoints(lastCompletedRound.player1Points)})
+                    </span>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
-          <div className="flex justify-center">
+          <div className="flex items-center justify-center">
             <div className="w-12 h-12 bg-black text-white border-2 border-black shadow-[3px_3px_0px_0px_#dc2626] flex items-center justify-center font-black text-lg tracking-wider select-none">
               VS
             </div>
           </div>
 
-          <div className="border-2 border-black bg-blue-50 shadow-[4px_4px_0px_0px_#000]">
-            <div className="bg-blue-600 text-white px-3 py-2 border-b-2 border-black flex items-center justify-between">
+          <div className="border-2 border-black bg-blue-50 shadow-[4px_4px_0px_0px_#000] flex flex-col justify-between">
+            <div className="bg-blue-600 text-white px-3 py-2 border-b-2 border-black flex items-center justify-between gap-2">
               <span className="text-xs font-black uppercase tracking-wider">Jucator 2</span>
-              {isPlayer2 && (
-                <span className="px-2 py-0.5 bg-amber-300 text-black text-[10px] font-black uppercase border border-black">
-                  TU
-                </span>
-              )}
-            </div>
-            <div className="p-4 flex items-center justify-between gap-2">
-              <p className="text-xl font-black text-black truncate">
-                {game.player2?.name || 'Se asteapta...'}
-              </p>
-              <div className="text-right shrink-0">
-                <p className="text-[10px] font-black uppercase text-slate-600">Scor total</p>
-                <p
-                  className={`text-2xl font-black ${
-                    (game.player2?.score ?? 0) > 0
-                      ? 'text-emerald-700'
-                      : (game.player2?.score ?? 0) < 0
-                        ? 'text-red-700'
-                        : 'text-black'
-                  }`}
-                >
-                  {formatPoints(game.player2?.score ?? 0)}
-                </p>
+              <div className="flex items-center gap-1.5">
+                {game.status === 'in_progress' && (
+                  <span
+                    className={`px-2 py-0.5 text-[10px] font-black uppercase border border-black ${
+                      p2Submitted
+                        ? 'bg-emerald-300 text-black'
+                        : 'bg-white text-black animate-pulse'
+                    }`}
+                  >
+                    {p2Submitted ? 'Pregatit ✓' : 'Gandeste...'}
+                  </span>
+                )}
+                {isPlayer2 && (
+                  <span className="px-2 py-0.5 bg-amber-300 text-black text-[10px] font-black uppercase border border-black">
+                    TU
+                  </span>
+                )}
               </div>
+            </div>
+
+            <div className="p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xl font-black text-black truncate">
+                  {game.player2?.name || 'Se asteapta...'}
+                </p>
+                <div className="text-right shrink-0">
+                  <p className="text-[10px] font-black uppercase text-slate-600">Scor total</p>
+                  <p
+                    className={`text-2xl font-black ${
+                      (game.player2?.score ?? 0) > 0
+                        ? 'text-emerald-700'
+                        : (game.player2?.score ?? 0) < 0
+                          ? 'text-red-700'
+                          : 'text-black'
+                    }`}
+                  >
+                    {formatPoints(game.player2?.score ?? 0)}
+                  </p>
+                </div>
+              </div>
+
+              {lastCompletedRound && (
+                <div className="pt-2 border-t border-black/20 flex items-center justify-between text-[11px] font-black uppercase">
+                  <span className="text-slate-600">
+                    Runda #{lastCompletedRound.roundNumber}:
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className={`px-2 py-0.5 text-white border border-black ${
+                        lastCompletedRound.player2Choice === 'RED' ? 'bg-red-600' : 'bg-blue-600'
+                      }`}
+                    >
+                      {lastCompletedRound.player2Choice}
+                    </span>
+                    <span
+                      className={
+                        lastCompletedRound.player2Points > 0 ? 'text-emerald-700' : 'text-red-700'
+                      }
+                    >
+                      ({formatPoints(lastCompletedRound.player2Points)})
+                    </span>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
