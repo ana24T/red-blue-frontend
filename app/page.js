@@ -4,6 +4,13 @@ import { useState } from 'react';
 import Link from 'next/link';
 import GameLogo from '../components/GameLogo';
 
+const RULE_COMBINATIONS = [
+  { p1: 'RED', p2: 'RED', p1Points: '+3', p2Points: '+3' },
+  { p1: 'RED', p2: 'BLUE', p1Points: '-6', p2Points: '+6' },
+  { p1: 'BLUE', p2: 'RED', p1Points: '+6', p2Points: '-6' },
+  { p1: 'BLUE', p2: 'BLUE', p1Points: '-3', p2Points: '-3' },
+];
+
 export default function Home() {
   const [showRules, setShowRules] = useState(false);
 
@@ -45,7 +52,7 @@ export default function Home() {
         </div>
 
         {showRules && (
-          <div className="text-left bg-slate-100 border-2 border-black p-4 space-y-2 text-xs font-medium text-slate-800 shadow-[4px_4px_0px_0px_#000]">
+          <div className="text-left bg-slate-100 border-2 border-black p-4 space-y-3 text-xs font-medium text-slate-800 shadow-[4px_4px_0px_0px_#000]">
             <p className="font-black uppercase tracking-wider text-black text-sm">
               Cum se joaca
             </p>
@@ -55,6 +62,67 @@ export default function Home() {
               <li>Partida are 10 runde in care ambii jucatori aleg simultan RED sau BLUE.</li>
               <li>Scorul se actualizeaza dupa fiecare runda in functie de combinatia alegerilor.</li>
             </ol>
+
+            <div className="pt-3 border-t-2 border-black space-y-2">
+              <p className="font-black uppercase tracking-wider text-black text-xs">
+                Matrice de punctaj (pe runda)
+              </p>
+
+              <div className="space-y-1.5">
+                {RULE_COMBINATIONS.map((combo) => (
+                  <div
+                    key={`${combo.p1}_${combo.p2}`}
+                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 bg-white border-2 border-black"
+                  >
+                    <div className="flex items-center gap-1 font-black uppercase text-[11px]">
+                      <span
+                        className={`px-1.5 py-0.5 text-white border border-black ${
+                          combo.p1 === 'RED' ? 'bg-red-600' : 'bg-blue-600'
+                        }`}
+                      >
+                        {combo.p1}
+                      </span>
+                      <span className="text-black">+</span>
+                      <span
+                        className={`px-1.5 py-0.5 text-white border border-black ${
+                          combo.p2 === 'RED' ? 'bg-red-600' : 'bg-blue-600'
+                        }`}
+                      >
+                        {combo.p2}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2 font-black text-[11px]">
+                      <span>
+                        P1:{' '}
+                        <span
+                          className={
+                            combo.p1Points.startsWith('+') ? 'text-emerald-700' : 'text-red-700'
+                          }
+                        >
+                          {combo.p1Points}
+                        </span>
+                      </span>
+                      <span className="text-slate-400">|</span>
+                      <span>
+                        P2:{' '}
+                        <span
+                          className={
+                            combo.p2Points.startsWith('+') ? 'text-emerald-700' : 'text-red-700'
+                          }
+                        >
+                          {combo.p2Points}
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="p-2 bg-amber-200 border-2 border-black text-[11px] font-bold text-black">
+                In rundele 9 si 10 punctele se dubleaza (x2). La final castiga jucatorii cu scor strict pozitiv (&gt; 0).
+              </div>
+            </div>
           </div>
         )}
 
