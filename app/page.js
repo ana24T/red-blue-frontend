@@ -40,7 +40,7 @@ export default function Home() {
             onClick={() => setShowRules((prev) => !prev)}
             className="w-full py-3 px-4 bg-amber-300 text-black font-black uppercase tracking-wider text-sm border-2 border-black shadow-[4px_4px_0px_0px_#000] hover:bg-amber-400 hover:-translate-y-0.5 hover:shadow-[5px_5px_0px_0px_#000] active:translate-x-[3px] active:translate-y-[3px] active:shadow-[1px_1px_0px_0px_#000] transition-all cursor-pointer"
           >
-            {showRules ? 'Inchide regulile' : '? Reguli de joc'}
+            {showRules ? 'Inchide regulile' : 'Regulile jocului'}
           </button>
         </div>
 
@@ -57,6 +57,15 @@ export default function Home() {
             </ol>
           </div>
         )}
+
+        <div className="border-t-2 border-black pt-4">
+          <Link
+            href="/games"
+            className="inline-flex items-center justify-center gap-2 w-full py-2.5 px-4 bg-slate-100 text-slate-800 text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#000] hover:bg-black hover:text-amber-300 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all cursor-pointer"
+          >
+            <span>Panou Admin (Lista jocuri)</span>
+          </Link>
+        </div>
       </div>
     </main>
   );
