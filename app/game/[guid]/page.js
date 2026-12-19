@@ -61,6 +61,7 @@ function GameContent() {
   const [copiedLink, setCopiedLink] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [showAbandonModal, setShowAbandonModal] = useState(false);
 
   useEffect(() => {
     try {
@@ -185,11 +186,12 @@ function GameContent() {
         .sort((a, b) => a.roundNumber - b.roundNumber);
 
       if (soundEnabledRef.current) {
-        if (
-          prevStatusRef.current !== null &&
-          updatedGame.status === 'finished' &&
-          prevStatusRef.current !== 'finished'
-        ) {
+        const isNowEnded =
+          updatedGame.status === 'finished' || updatedGame.status === 'abandoned';
+        const wasEnded =
+          prevStatusRef.current === 'finished' || prevStatusRef.current === 'abandoned';
+
+        if (prevStatusRef.current !== null && isNowEnded && !wasEnded) {
           const myScore =
             roleRef.current === 'player2'
               ? updatedGame.player2?.score ?? 0
@@ -208,6 +210,10 @@ function GameContent() {
 
       prevCompletedCountRef.current = completed.length;
       prevStatusRef.current = updatedGame.status;
+
+      if (updatedGame.status !== 'in_progress') {
+        setShowAbandonModal(false);
+      }
 
       setGame(updatedGame);
       setError('');
@@ -304,6 +310,25 @@ function GameContent() {
     });
   }
 
+  function handleConfirmAbandon() {
+    if (
+      !socketRef.current ||
+      !game?.guid ||
+      !currentPlayer?.role ||
+      !isConnected ||
+      game.status !== 'in_progress'
+    ) {
+      return;
+    }
+
+    setSocketError('');
+    socketRef.current.emit('abandon_game', {
+      guid: game.guid,
+      role: currentPlayer.role,
+    });
+    setShowAbandonModal(false);
+  }
+
   if (isLoading) {
     return (
       <main className="min-h-screen flex items-center justify-center bg-gradient-to-br from-red-600 via-slate-900 to-blue-600 p-6">
@@ -340,6 +365,14 @@ function GameContent() {
     .filter((r) => r.player1Choice && r.player2Choice)
     .sort((a, b) => a.roundNumber - b.roundNumber);
 
+  const historyRounds = (game.rounds || [])
+    .filter(
+      (r) =>
+        (r.player1Choice && r.player2Choice) ||
+        (game.status === 'abandoned' && (r.player1Points !== 0 || r.player2Points !== 0))
+    )
+    .sort((a, b) => a.roundNumber - b.roundNumber);
+
   const lastCompletedRound =
     completedRounds.length > 0 ? completedRounds[completedRounds.length - 1] : null;
 
@@ -363,12 +396,53 @@ function GameContent() {
   const isDoubleRound = game.currentRound >= 9;
   const p1Won = game.player1.score > 0;
   const p2Won = (game.player2?.score ?? 0) > 0;
+  const abandonedPlayerName =
+    game.abandonedBy === 'player1'
+      ? game.player1.name
+      : game.abandonedBy === 'player2'
+        ? game.player2?.name
+        : null;
 
   return (
     <main className="min-h-screen flex items-center justify-center bg-gradient-to-br from-red-600 via-slate-900 to-blue-600 p-6">
       {toastMessage && (
         <div className="fixed bottom-5 right-5 z-50 px-4 py-3 bg-amber-300 text-black text-xs font-black uppercase tracking-wider border-2 border-black shadow-[4px_4px_0px_0px_#000]">
           {toastMessage}
+        </div>
+      )}
+
+      {showAbandonModal && (
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+          <div className="bg-white border-4 border-black shadow-[8px_8px_0px_0px_#000] p-6 max-w-md w-full space-y-4">
+            <div className="space-y-2">
+              <span className="inline-block px-2.5 py-0.5 bg-red-600 text-white text-[11px] font-black uppercase tracking-wider border-2 border-black">
+                Confirmare abandon
+              </span>
+              <h2 className="text-xl font-black uppercase tracking-tight text-black">
+                Esti sigur ca vrei sa abandonezi?
+              </h2>
+              <p className="text-sm font-medium text-slate-700">
+                Daca abandonezi acum, vei pierde toate rundele ramase (-6 puncte/runda, -12 in rundele 9-10), adversarul va primi punctele (+6/+12), iar tu vei primi o penalizare suplimentara de -24 puncte.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowAbandonModal(false)}
+                className="py-3 px-4 bg-white text-black text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#000] hover:bg-slate-100 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all cursor-pointer"
+              >
+                Anuleaza
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmAbandon}
+                className="py-3 px-4 bg-red-600 text-white text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#000] hover:bg-red-500 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all cursor-pointer"
+              >
+                Da, abandoneaza
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
@@ -611,20 +685,30 @@ function GameContent() {
                 </span>
               )}
               <p className="text-xs font-black uppercase text-slate-700">
-                {game.status === 'finished' ? '10 / 10 incheiate' : `Runda ${game.currentRound} / 10`}
+                {game.status === 'finished'
+                  ? '10 / 10 incheiate'
+                  : game.status === 'abandoned'
+                    ? `Abandonat in runda ${game.currentRound}`
+                    : `Runda ${game.currentRound} / 10`}
               </p>
             </div>
           </div>
 
           <div className="grid grid-cols-5 sm:grid-cols-10 gap-1.5">
             {TOTAL_ROUNDS.map((round) => {
+              const isAbandonedRound =
+                game.status === 'abandoned' && round >= game.currentRound;
               const isCompleted =
                 game.status === 'finished' || round < game.currentRound;
               const isCurrent =
-                game.status !== 'finished' && round === game.currentRound;
+                game.status !== 'finished' &&
+                game.status !== 'abandoned' &&
+                round === game.currentRound;
 
               let boxClass = 'bg-white text-slate-400';
-              if (isCompleted) {
+              if (isAbandonedRound) {
+                boxClass = 'bg-red-600 text-white';
+              } else if (isCompleted) {
                 boxClass = 'bg-black text-white';
               } else if (isCurrent) {
                 boxClass = 'bg-amber-300 text-black shadow-[2px_2px_0px_0px_#000]';
@@ -718,15 +802,33 @@ function GameContent() {
                   </div>
                 </>
               )}
+
+              <div className="pt-2 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setShowAbandonModal(true)}
+                  disabled={!isConnected}
+                  className="px-3.5 py-2 bg-white text-red-700 text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#000] hover:bg-red-600 hover:text-white active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-50 transition-all cursor-pointer"
+                >
+                  Abandoneaza jocul
+                </button>
+              </div>
             </div>
           )}
 
-          {game.status === 'finished' && (
+          {(game.status === 'finished' || game.status === 'abandoned') && (
             <div className="p-5 bg-white border-2 border-black shadow-[4px_4px_0px_0px_#000] space-y-4">
               <div className="text-center space-y-1">
                 <p className="text-lg font-black uppercase tracking-wider text-black">
-                  Partida s-a incheiat!
+                  {game.status === 'abandoned'
+                    ? 'Partida a fost abandonata!'
+                    : 'Partida s-a incheiat!'}
                 </p>
+                {game.status === 'abandoned' && abandonedPlayerName && (
+                  <p className="text-xs font-bold text-red-700">
+                    {abandonedPlayerName} a abandonat partida (penalizare -24 puncte + rundele ramase).
+                  </p>
+                )}
                 <p className="text-xs font-semibold text-slate-600">
                   Conditie de castig: scor final strict pozitiv (&gt; 0)
                 </p>
@@ -742,13 +844,20 @@ function GameContent() {
                   <p className="text-2xl font-black text-black">
                     {formatPoints(game.player1.score)} puncte
                   </p>
-                  <span
-                    className={`inline-block px-3 py-1 text-xs font-black uppercase border-2 border-black ${
-                      p1Won ? 'bg-emerald-400 text-black' : 'bg-red-600 text-white'
-                    }`}
-                  >
-                    {p1Won ? 'CASTIGATOR' : 'PIERZATOR'}
-                  </span>
+                  <div className="flex flex-wrap items-center justify-center gap-1.5">
+                    <span
+                      className={`inline-block px-3 py-1 text-xs font-black uppercase border-2 border-black ${
+                        p1Won ? 'bg-emerald-400 text-black' : 'bg-red-600 text-white'
+                      }`}
+                    >
+                      {p1Won ? 'CASTIGATOR' : 'PIERZATOR'}
+                    </span>
+                    {game.status === 'abandoned' && game.abandonedBy === 'player1' && (
+                      <span className="inline-block px-2 py-1 text-[10px] font-black uppercase bg-black text-amber-300 border-2 border-black">
+                        ABANDON (-24)
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 <div
@@ -760,13 +869,20 @@ function GameContent() {
                   <p className="text-2xl font-black text-black">
                     {formatPoints(game.player2?.score ?? 0)} puncte
                   </p>
-                  <span
-                    className={`inline-block px-3 py-1 text-xs font-black uppercase border-2 border-black ${
-                      p2Won ? 'bg-emerald-400 text-black' : 'bg-red-600 text-white'
-                    }`}
-                  >
-                    {p2Won ? 'CASTIGATOR' : 'PIERZATOR'}
-                  </span>
+                  <div className="flex flex-wrap items-center justify-center gap-1.5">
+                    <span
+                      className={`inline-block px-3 py-1 text-xs font-black uppercase border-2 border-black ${
+                        p2Won ? 'bg-emerald-400 text-black' : 'bg-red-600 text-white'
+                      }`}
+                    >
+                      {p2Won ? 'CASTIGATOR' : 'PIERZATOR'}
+                    </span>
+                    {game.status === 'abandoned' && game.abandonedBy === 'player2' && (
+                      <span className="inline-block px-2 py-1 text-[10px] font-black uppercase bg-black text-amber-300 border-2 border-black">
+                        ABANDON (-24)
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -782,11 +898,11 @@ function GameContent() {
           )}
         </div>
 
-        {completedRounds.length > 0 && (
+        {historyRounds.length > 0 && (
           <div className="border-2 border-black bg-white shadow-[4px_4px_0px_0px_#000] overflow-hidden">
             <div className="bg-black text-white px-4 py-2 text-xs font-black uppercase tracking-wider flex items-center justify-between">
               <span>Istoric runde</span>
-              <span>{completedRounds.length} / 10</span>
+              <span>{historyRounds.length} / 10</span>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left border-collapse">
@@ -800,7 +916,7 @@ function GameContent() {
                   </tr>
                 </thead>
                 <tbody>
-                  {completedRounds.map((round) => (
+                  {historyRounds.map((round) => (
                     <tr key={round.roundNumber} className="border-b border-slate-300 font-bold">
                       <td className="py-2 px-3 border-r border-black font-black">
                         #{round.roundNumber}
@@ -808,10 +924,14 @@ function GameContent() {
                       </td>
                       <td
                         className={`py-2 px-3 border-r border-black font-black ${
-                          round.player1Choice === 'RED' ? 'text-red-600' : 'text-blue-600'
+                          round.player1Choice === 'RED'
+                            ? 'text-red-600'
+                            : round.player1Choice === 'BLUE'
+                              ? 'text-blue-600'
+                              : 'text-slate-500'
                         }`}
                       >
-                        {round.player1Choice}
+                        {round.player1Choice || 'ABANDON'}
                       </td>
                       <td
                         className={`py-2 px-3 border-r border-black font-black ${
@@ -822,10 +942,14 @@ function GameContent() {
                       </td>
                       <td
                         className={`py-2 px-3 border-r border-black font-black ${
-                          round.player2Choice === 'RED' ? 'text-red-600' : 'text-blue-600'
+                          round.player2Choice === 'RED'
+                            ? 'text-red-600'
+                            : round.player2Choice === 'BLUE'
+                              ? 'text-blue-600'
+                              : 'text-slate-500'
                         }`}
                       >
-                        {round.player2Choice}
+                        {round.player2Choice || 'ABANDON'}
                       </td>
                       <td
                         className={`py-2 px-3 font-black ${
