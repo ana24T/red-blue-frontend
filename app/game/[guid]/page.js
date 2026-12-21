@@ -34,6 +34,32 @@ const STATUS_CONFIG = {
 
 const TOTAL_ROUNDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
+const CONFETTI_PIECES = [
+  { left: '4%', delay: '0s', duration: '2.4s', color: 'bg-red-600', width: '10px', height: '16px' },
+  { left: '9%', delay: '0.2s', duration: '2.8s', color: 'bg-amber-300', width: '12px', height: '12px' },
+  { left: '14%', delay: '0.1s', duration: '2.5s', color: 'bg-blue-600', width: '10px', height: '18px' },
+  { left: '19%', delay: '0.35s', duration: '2.7s', color: 'bg-emerald-400', width: '12px', height: '14px' },
+  { left: '24%', delay: '0.05s', duration: '2.9s', color: 'bg-red-600', width: '10px', height: '16px' },
+  { left: '29%', delay: '0.25s', duration: '2.4s', color: 'bg-blue-600', width: '12px', height: '12px' },
+  { left: '34%', delay: '0.15s', duration: '2.6s', color: 'bg-amber-300', width: '10px', height: '16px' },
+  { left: '39%', delay: '0.4s', duration: '2.8s', color: 'bg-emerald-400', width: '12px', height: '14px' },
+  { left: '44%', delay: '0.08s', duration: '2.5s', color: 'bg-red-600', width: '10px', height: '18px' },
+  { left: '49%', delay: '0.3s', duration: '2.7s', color: 'bg-blue-600', width: '12px', height: '12px' },
+  { left: '54%', delay: '0.12s', duration: '2.4s', color: 'bg-amber-300', width: '10px', height: '16px' },
+  { left: '59%', delay: '0.45s', duration: '2.9s', color: 'bg-emerald-400', width: '12px', height: '14px' },
+  { left: '64%', delay: '0.18s', duration: '2.6s', color: 'bg-red-600', width: '10px', height: '16px' },
+  { left: '69%', delay: '0.05s', duration: '2.5s', color: 'bg-blue-600', width: '12px', height: '14px' },
+  { left: '74%', delay: '0.32s', duration: '2.8s', color: 'bg-amber-300', width: '10px', height: '18px' },
+  { left: '79%', delay: '0.14s', duration: '2.4s', color: 'bg-emerald-400', width: '12px', height: '12px' },
+  { left: '84%', delay: '0.28s', duration: '2.7s', color: 'bg-red-600', width: '10px', height: '16px' },
+  { left: '89%', delay: '0.06s', duration: '2.6s', color: 'bg-blue-600', width: '12px', height: '14px' },
+  { left: '94%', delay: '0.22s', duration: '2.9s', color: 'bg-amber-300', width: '10px', height: '16px' },
+  { left: '12%', delay: '0.5s', duration: '2.6s', color: 'bg-emerald-400', width: '10px', height: '14px' },
+  { left: '36%', delay: '0.55s', duration: '2.5s', color: 'bg-red-600', width: '12px', height: '12px' },
+  { left: '62%', delay: '0.48s', duration: '2.7s', color: 'bg-blue-600', width: '10px', height: '16px' },
+  { left: '82%', delay: '0.52s', duration: '2.5s', color: 'bg-amber-300', width: '12px', height: '14px' },
+];
+
 function formatPoints(points) {
   if (points > 0) {
     return `+${points}`;
@@ -50,6 +76,7 @@ function GameContent() {
   const soundEnabledRef = useRef(true);
   const roleRef = useRef(null);
   const toastTimeoutRef = useRef(null);
+  const confettiTimeoutRef = useRef(null);
 
   const [game, setGame] = useState(null);
   const [currentPlayer, setCurrentPlayer] = useState(null);
@@ -62,6 +89,7 @@ function GameContent() {
   const [toastMessage, setToastMessage] = useState('');
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [showAbandonModal, setShowAbandonModal] = useState(false);
+  const [showConfetti, setShowConfetti] = useState(false);
 
   useEffect(() => {
     try {
@@ -75,6 +103,9 @@ function GameContent() {
     return () => {
       if (toastTimeoutRef.current) {
         clearTimeout(toastTimeoutRef.current);
+      }
+      if (confettiTimeoutRef.current) {
+        clearTimeout(confettiTimeoutRef.current);
       }
     };
   }, []);
@@ -185,12 +216,28 @@ function GameContent() {
         .filter((r) => r.player1Choice && r.player2Choice)
         .sort((a, b) => a.roundNumber - b.roundNumber);
 
-      if (soundEnabledRef.current) {
-        const isNowEnded =
-          updatedGame.status === 'finished' || updatedGame.status === 'abandoned';
-        const wasEnded =
-          prevStatusRef.current === 'finished' || prevStatusRef.current === 'abandoned';
+      const isNowEnded =
+        updatedGame.status === 'finished' || updatedGame.status === 'abandoned';
+      const wasEnded =
+        prevStatusRef.current === 'finished' || prevStatusRef.current === 'abandoned';
+      const didWin =
+        roleRef.current === 'player2'
+          ? (updatedGame.player2?.score ?? 0) > 0
+          : roleRef.current === 'player1'
+            ? updatedGame.player1.score > 0
+            : updatedGame.player1.score > 0 || (updatedGame.player2?.score ?? 0) > 0;
 
+      if (prevStatusRef.current !== null && isNowEnded && !wasEnded && didWin) {
+        setShowConfetti(true);
+        if (confettiTimeoutRef.current) {
+          clearTimeout(confettiTimeoutRef.current);
+        }
+        confettiTimeoutRef.current = setTimeout(() => {
+          setShowConfetti(false);
+        }, 3500);
+      }
+
+      if (soundEnabledRef.current) {
         if (prevStatusRef.current !== null && isNowEnded && !wasEnded) {
           const myScore =
             roleRef.current === 'player2'
@@ -405,6 +452,24 @@ function GameContent() {
 
   return (
     <main className="min-h-screen flex items-center justify-center bg-gradient-to-br from-red-600 via-slate-900 to-blue-600 p-6">
+      {showConfetti && (
+        <div className="fixed inset-0 z-50 pointer-events-none overflow-hidden">
+          {CONFETTI_PIECES.map((piece, index) => (
+            <span
+              key={index}
+              className={`absolute top-0 border border-black animate-confetti-piece ${piece.color}`}
+              style={{
+                left: piece.left,
+                width: piece.width,
+                height: piece.height,
+                animationDelay: piece.delay,
+                animationDuration: piece.duration,
+              }}
+            />
+          ))}
+        </div>
+      )}
+
       {toastMessage && (
         <div className="fixed bottom-5 right-5 z-50 px-4 py-3 bg-amber-300 text-black text-xs font-black uppercase tracking-wider border-2 border-black shadow-[4px_4px_0px_0px_#000]">
           {toastMessage}
@@ -571,7 +636,10 @@ function GameContent() {
               </div>
 
               {lastCompletedRound && (
-                <div className="pt-2 border-t border-black/20 flex items-center justify-between text-[11px] font-black uppercase">
+                <div
+                  key={`p1-round-${lastCompletedRound.roundNumber}`}
+                  className="pt-2 border-t border-black/20 flex items-center justify-between text-[11px] font-black uppercase animate-round-reveal"
+                >
                   <span className="text-slate-600">
                     Runda #{lastCompletedRound.roundNumber}:
                   </span>
@@ -647,7 +715,10 @@ function GameContent() {
               </div>
 
               {lastCompletedRound && (
-                <div className="pt-2 border-t border-black/20 flex items-center justify-between text-[11px] font-black uppercase">
+                <div
+                  key={`p2-round-${lastCompletedRound.roundNumber}`}
+                  className="pt-2 border-t border-black/20 flex items-center justify-between text-[11px] font-black uppercase animate-round-reveal"
+                >
                   <span className="text-slate-600">
                     Runda #{lastCompletedRound.roundNumber}:
                   </span>
@@ -733,7 +804,10 @@ function GameContent() {
           )}
 
           {lastCompletedRound && (
-            <div className="p-3 bg-white border-2 border-black shadow-[3px_3px_0px_0px_#000] flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div
+              key={`banner-round-${lastCompletedRound.roundNumber}`}
+              className="p-3 bg-white border-2 border-black shadow-[3px_3px_0px_0px_#000] flex flex-wrap items-center justify-between gap-2 text-xs animate-round-reveal"
+            >
               <span className="font-black uppercase text-black">
                 Rezultat runda {lastCompletedRound.roundNumber}
                 {lastCompletedRound.multiplier > 1 ? ' (x2)' : ''}:
@@ -817,7 +891,7 @@ function GameContent() {
           )}
 
           {(game.status === 'finished' || game.status === 'abandoned') && (
-            <div className="p-5 bg-white border-2 border-black shadow-[4px_4px_0px_0px_#000] space-y-4">
+            <div className="p-5 bg-white border-2 border-black shadow-[4px_4px_0px_0px_#000] space-y-4 animate-round-reveal">
               <div className="text-center space-y-1">
                 <p className="text-lg font-black uppercase tracking-wider text-black">
                   {game.status === 'abandoned'
