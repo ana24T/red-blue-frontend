@@ -67,6 +67,17 @@ function formatPoints(points) {
   return `${points}`;
 }
 
+function formatCountdown(deadline, nowMs) {
+  if (!deadline) {
+    return null;
+  }
+  const remainingMs = Math.max(0, new Date(deadline).getTime() - nowMs);
+  const totalSeconds = Math.ceil(remainingMs / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+}
+
 function GameContent() {
   const params = useParams();
   const guid = params?.guid;
@@ -90,6 +101,7 @@ function GameContent() {
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [showAbandonModal, setShowAbandonModal] = useState(false);
   const [showConfetti, setShowConfetti] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
     try {
@@ -109,6 +121,23 @@ function GameContent() {
       }
     };
   }, []);
+
+  useEffect(() => {
+    const hasActiveDisconnect =
+      game?.status === 'in_progress' &&
+      Boolean(game.player1?.reconnectDeadline || game.player2?.reconnectDeadline);
+
+    if (!hasActiveDisconnect) {
+      return;
+    }
+
+    setNowMs(Date.now());
+    const intervalId = setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+
+    return () => clearInterval(intervalId);
+  }, [game?.status, game?.player1?.reconnectDeadline, game?.player2?.reconnectDeadline]);
 
   function toggleSound() {
     const next = !soundEnabled;
@@ -196,7 +225,7 @@ function GameContent() {
         return;
       }
       setIsConnected(true);
-      socket.emit('join_game', { guid });
+      socket.emit('join_game', { guid, role: roleRef.current });
     });
 
     socket.on('disconnect', () => {
@@ -437,6 +466,17 @@ function GameContent() {
     currentRoundData?.player2Submitted || currentRoundData?.player2Choice
   );
 
+  const p1Disconnected =
+    game.status === 'in_progress' && Boolean(game.player1?.reconnectDeadline);
+  const p2Disconnected =
+    game.status === 'in_progress' && Boolean(game.player2?.reconnectDeadline);
+  const p1Countdown = p1Disconnected
+    ? formatCountdown(game.player1.reconnectDeadline, nowMs)
+    : null;
+  const p2Countdown = p2Disconnected
+    ? formatCountdown(game.player2.reconnectDeadline, nowMs)
+    : null;
+
   const mySubmitted = isPlayer1 ? p1Submitted : isPlayer2 ? p2Submitted : false;
   const opponentSubmitted = isPlayer1 ? p2Submitted : isPlayer2 ? p1Submitted : false;
 
@@ -600,12 +640,14 @@ function GameContent() {
                 {game.status === 'in_progress' && (
                   <span
                     className={`px-2 py-0.5 text-[10px] font-black uppercase border border-black ${
-                      p1Submitted
-                        ? 'bg-emerald-300 text-black'
-                        : 'bg-white text-black animate-pulse'
+                      p1Disconnected
+                        ? 'bg-black text-amber-300'
+                        : p1Submitted
+                          ? 'bg-emerald-300 text-black'
+                          : 'bg-white text-black animate-pulse'
                     }`}
                   >
-                    {p1Submitted ? 'Pregatit ✓' : 'Gandeste...'}
+                    {p1Disconnected ? 'Deconectat' : p1Submitted ? 'Pregatit ✓' : 'Gandeste...'}
                   </span>
                 )}
                 {isPlayer1 && (
@@ -677,12 +719,14 @@ function GameContent() {
                 {game.status === 'in_progress' && (
                   <span
                     className={`px-2 py-0.5 text-[10px] font-black uppercase border border-black ${
-                      p2Submitted
-                        ? 'bg-emerald-300 text-black'
-                        : 'bg-white text-black animate-pulse'
+                      p2Disconnected
+                        ? 'bg-black text-amber-300'
+                        : p2Submitted
+                          ? 'bg-emerald-300 text-black'
+                          : 'bg-white text-black animate-pulse'
                     }`}
                   >
-                    {p2Submitted ? 'Pregatit ✓' : 'Gandeste...'}
+                    {p2Disconnected ? 'Deconectat' : p2Submitted ? 'Pregatit ✓' : 'Gandeste...'}
                   </span>
                 )}
                 {isPlayer2 && (
@@ -800,6 +844,34 @@ function GameContent() {
           {socketError && (
             <div className="p-3 bg-red-100 border-2 border-black text-xs font-bold text-red-800">
               {socketError}
+            </div>
+          )}
+
+          {(p1Disconnected || p2Disconnected) && (
+            <div className="p-3 bg-amber-200 border-2 border-black shadow-[3px_3px_0px_0px_#000] space-y-2">
+              {p1Disconnected && (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-black text-black">
+                  <span>
+                    {game.player1.name} s-a deconectat. Timp ramas pentru reconectare:
+                  </span>
+                  <span className="px-2.5 py-1 bg-black text-amber-300 font-mono text-sm border border-black">
+                    {p1Countdown}
+                  </span>
+                </div>
+              )}
+              {p2Disconnected && (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-black text-black">
+                  <span>
+                    {game.player2?.name} s-a deconectat. Timp ramas pentru reconectare:
+                  </span>
+                  <span className="px-2.5 py-1 bg-black text-amber-300 font-mono text-sm border border-black">
+                    {p2Countdown}
+                  </span>
+                </div>
+              )}
+              <p className="text-[11px] font-semibold text-slate-800">
+                Daca jucatorul nu revine cu acelasi cod si nume inainte sa expire timpul, partida se abandoneaza automat.
+              </p>
             </div>
           )}
 
@@ -965,7 +1037,7 @@ function GameContent() {
                   href="/create"
                   className="inline-block py-3 px-6 bg-amber-300 text-black text-xs font-black uppercase tracking-wider border-2 border-black shadow-[4px_4px_0px_0px_#000] hover:bg-amber-400 hover:-translate-y-0.5 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all cursor-pointer"
                 >
-                  Joaca o partida noua
+                 Joaca un meci nou 
                 </Link>
               </div>
             </div>
@@ -1040,9 +1112,12 @@ function GameContent() {
           </div>
         )}
 
-        <p className="text-[11px] font-mono text-slate-500 text-center break-all">
-          ID sesiune: {game.guid}
-        </p>
+        <div className="text-[11px] font-mono text-slate-500 text-center space-y-0.5 break-all">
+          {game.status === 'in_progress' && game.code && (
+            <p className="font-bold text-slate-700">Cod camera (Rejoin): {game.code}</p>
+          )}
+          <p>ID sesiune: {game.guid}</p>
+        </div>
       </div>
     </main>
   );

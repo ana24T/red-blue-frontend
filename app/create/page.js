@@ -46,6 +46,15 @@ export default function CreateGamePage() {
         `redblue_player_${data.guid}`,
         JSON.stringify({ role: 'player1', name: trimmedName })
       );
+      sessionStorage.setItem(
+        'redblue_active_session',
+        JSON.stringify({
+          guid: data.guid,
+          code: data.code,
+          role: 'player1',
+          name: trimmedName,
+        })
+      );
 
       router.push(`/game/${data.guid}`);
     } catch {

@@ -1,8 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import GameLogo from '../components/GameLogo';
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
 
 const RULE_COMBINATIONS = [
   { p1: 'RED', p2: 'RED', p1Points: '+3', p2Points: '+3' },
@@ -13,6 +15,62 @@ const RULE_COMBINATIONS = [
 
 export default function Home() {
   const [showRules, setShowRules] = useState(false);
+  const [activeSession, setActiveSession] = useState(null);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function checkActiveSession() {
+      try {
+        const raw = sessionStorage.getItem('redblue_active_session');
+        if (!raw) {
+          return;
+        }
+
+        const parsed = JSON.parse(raw);
+        if (!parsed?.guid) {
+          sessionStorage.removeItem('redblue_active_session');
+          return;
+        }
+
+        const response = await fetch(`${API_URL}/api/games/${parsed.guid}`);
+        if (!isMounted) {
+          return;
+        }
+
+        if (!response.ok) {
+          sessionStorage.removeItem('redblue_active_session');
+          setActiveSession(null);
+          return;
+        }
+
+        const data = await response.json();
+        if (!isMounted) {
+          return;
+        }
+
+        if (data.status === 'waiting' || data.status === 'in_progress') {
+          setActiveSession({
+            guid: data.guid,
+            code: data.code || parsed.code,
+            role: parsed.role,
+            name: parsed.name,
+            status: data.status,
+            currentRound: data.currentRound,
+          });
+        } else {
+          sessionStorage.removeItem('redblue_active_session');
+          setActiveSession(null);
+        }
+      } catch {}
+    }
+
+    checkActiveSession();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   return (
     <main className="min-h-screen flex items-center justify-center bg-gradient-to-br from-red-600 via-slate-900 to-blue-600 p-6">
@@ -26,6 +84,31 @@ export default function Home() {
             Joc de strategie in doi. Creeaza o camera noua sau intra cu un cod de 9 caractere.
           </p>
         </div>
+
+        {activeSession && (
+          <div className="p-4 bg-amber-200 border-2 border-black shadow-[4px_4px_0px_0px_#000] text-left space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="px-2 py-0.5 bg-black text-amber-300 text-[10px] font-black uppercase tracking-wider">
+                Partida activa
+              </span>
+              <span className="text-[11px] font-mono font-black text-black">
+                {activeSession.code}
+              </span>
+            </div>
+            <p className="text-xs font-bold text-black">
+              {activeSession.name} —{' '}
+              {activeSession.status === 'in_progress'
+                ? `Runda ${activeSession.currentRound} / 10`
+                : 'In asteptarea adversarului'}
+            </p>
+            <Link
+              href={`/game/${activeSession.guid}`}
+              className="block w-full py-2.5 px-4 bg-black text-amber-300 text-center text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#dc2626] hover:bg-amber-300 hover:text-black hover:shadow-[3px_3px_0px_0px_#000] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all cursor-pointer"
+            >
+              Revino in joc (Rejoin)
+            </Link>
+          </div>
+        )}
 
         <div className="flex flex-col gap-4">
           <Link

@@ -18,6 +18,7 @@ function JoinGameContent() {
   const [isLoading, setIsLoading] = useState(false);
   const [prefilledFromLink, setPrefilledFromLink] = useState(false);
   const [waitingGames, setWaitingGames] = useState([]);
+  const [rejoinOptions, setRejoinOptions] = useState([]);
   const [isLoadingGames, setIsLoadingGames] = useState(true);
 
   useEffect(() => {
@@ -32,14 +33,55 @@ function JoinGameContent() {
 
   const loadWaitingGames = useCallback(async () => {
     try {
-      const response = await fetch(`${API_URL}/api/games?status=waiting&limit=5`);
-      const data = await response.json();
+      const [waitingRes, activeRes] = await Promise.all([
+        fetch(`${API_URL}/api/games?status=waiting&limit=5`),
+        fetch(`${API_URL}/api/games?status=in_progress&limit=10`),
+      ]);
 
-      if (response.ok && Array.isArray(data.games)) {
-        setWaitingGames(data.games);
+      const waitingData = await waitingRes.json();
+      if (waitingRes.ok && Array.isArray(waitingData.games)) {
+        setWaitingGames(waitingData.games);
+      }
+
+      const activeData = await activeRes.json();
+      if (activeRes.ok && Array.isArray(activeData.games)) {
+        const now = Date.now();
+        const disconnected = [];
+
+        activeData.games.forEach((game) => {
+          if (
+            game.player1?.reconnectDeadline &&
+            new Date(game.player1.reconnectDeadline).getTime() > now
+          ) {
+            disconnected.push({
+              key: `${game.guid}_player1`,
+              guid: game.guid,
+              code: game.code,
+              currentRound: game.currentRound,
+              playerName: game.player1.name,
+              opponentName: game.player2?.name || '',
+            });
+          }
+          if (
+            game.player2?.reconnectDeadline &&
+            new Date(game.player2.reconnectDeadline).getTime() > now
+          ) {
+            disconnected.push({
+              key: `${game.guid}_player2`,
+              guid: game.guid,
+              code: game.code,
+              currentRound: game.currentRound,
+              playerName: game.player2.name,
+              opponentName: game.player1?.name || '',
+            });
+          }
+        });
+
+        setRejoinOptions(disconnected);
       }
     } catch {
       setWaitingGames([]);
+      setRejoinOptions([]);
     } finally {
       setIsLoadingGames(false);
     }
@@ -51,12 +93,11 @@ function JoinGameContent() {
     return () => clearInterval(intervalId);
   }, [loadWaitingGames]);
 
-  async function handleSubmit(e) {
-    e.preventDefault();
+  async function joinGame(targetCode, targetName) {
     setError('');
 
-    const normalizedCode = code.trim().toUpperCase();
-    const trimmedName = playerName.trim();
+    const normalizedCode = targetCode.trim().toUpperCase();
+    const trimmedName = targetName.trim();
 
     if (normalizedCode.length !== 9) {
       setError('Codul jocului trebuie sa contina exact 9 caractere.');
@@ -90,9 +131,20 @@ function JoinGameContent() {
         return;
       }
 
+      const assignedRole = data.role || 'player2';
+
       sessionStorage.setItem(
         `redblue_player_${data.guid}`,
-        JSON.stringify({ role: 'player2', name: trimmedName })
+        JSON.stringify({ role: assignedRole, name: trimmedName })
+      );
+      sessionStorage.setItem(
+        'redblue_active_session',
+        JSON.stringify({
+          guid: data.guid,
+          code: data.code || normalizedCode,
+          role: assignedRole,
+          name: trimmedName,
+        })
       );
 
       router.push(`/game/${data.guid}`);
@@ -100,6 +152,18 @@ function JoinGameContent() {
       setError('Nu se poate conecta la server. Verifica daca backend-ul ruleaza.');
       setIsLoading(false);
     }
+  }
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    await joinGame(code, playerName);
+  }
+
+  async function handleQuickRejoin(option) {
+    setCode(option.code || '');
+    setPlayerName(option.playerName || '');
+    setPrefilledFromLink(false);
+    await joinGame(option.code || '', option.playerName || '');
   }
 
   return (
@@ -121,7 +185,7 @@ function JoinGameContent() {
             Join Game Session
           </h1>
           <p className="text-sm font-medium text-slate-700">
-            Introdu codul de 9 caractere sau alege o camera activa din lista de mai jos.
+            Introdu codul de 9 caractere pentru a intra sau a reveni intr-o partida, ori alege o camera activa.
           </p>
         </div>
 
@@ -159,7 +223,7 @@ function JoinGameContent() {
               htmlFor="playerName"
               className="block text-xs font-black uppercase tracking-wider text-black"
             >
-              Numele tau (Jucator 2)
+              Numele tau (acelasi nume pentru Rejoin)
             </label>
             <input
               id="playerName"
@@ -186,6 +250,38 @@ function JoinGameContent() {
             {isLoading ? 'Se cauta camera...' : 'Intra in joc'}
           </button>
         </form>
+
+        {rejoinOptions.length > 0 && (
+          <div className="border-t-2 border-black pt-5 space-y-3">
+            <h2 className="text-xs font-black uppercase tracking-wider text-black">
+              Reconectare rapida (Rejoin)
+            </h2>
+
+            <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+              {rejoinOptions.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  disabled={isLoading}
+                  onClick={() => handleQuickRejoin(item)}
+                  className="w-full p-3 bg-amber-100 border-2 border-black shadow-[3px_3px_0px_0px_#000] hover:bg-amber-300 hover:-translate-y-0.5 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-50 transition-all flex items-center justify-between text-left cursor-pointer"
+                >
+                  <div>
+                    <p className="text-xs font-black text-black uppercase">
+                      {item.playerName} (vs {item.opponentName})
+                    </p>
+                    <p className="text-xs font-mono font-bold text-slate-700 tracking-wider">
+                      {item.code} · Runda {item.currentRound} / 10
+                    </p>
+                  </div>
+                  <span className="px-2.5 py-1 bg-black text-amber-300 text-[11px] font-black uppercase border-2 border-black">
+                    Rejoin
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="border-t-2 border-black pt-5 space-y-3">
           <div className="flex items-center justify-between">
