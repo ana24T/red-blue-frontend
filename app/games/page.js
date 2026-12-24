@@ -237,8 +237,8 @@ export default function GamesListPage() {
 
   if (!isAdminUnlocked) {
     return (
-      <main className="min-h-screen flex items-center justify-center bg-gradient-to-br from-red-600 via-slate-900 to-blue-600 p-6">
-        <div className="bg-white border-4 border-black shadow-[8px_8px_0px_0px_#000] p-8 max-w-md w-full space-y-6">
+      <main className="min-h-screen flex items-center justify-center bg-gradient-to-br from-red-600 via-slate-900 to-blue-600 p-3 sm:p-6">
+        <div className="bg-white border-4 border-black shadow-[8px_8px_0px_0px_#000] p-5 sm:p-8 max-w-md w-full space-y-5 sm:space-y-6">
           <div className="flex items-center justify-between">
             <button
               type="button"
@@ -255,7 +255,7 @@ export default function GamesListPage() {
             <span className="inline-block px-2.5 py-1 bg-red-600 text-white text-[11px] font-black uppercase tracking-wider border-2 border-black">
               Acces restrictionat
             </span>
-            <h1 className="text-2xl font-black uppercase tracking-tight text-black">
+            <h1 className="text-xl sm:text-2xl font-black uppercase tracking-tight text-black">
               Zona Administrator
             </h1>
             <p className="text-sm font-medium text-slate-700">
@@ -315,22 +315,22 @@ export default function GamesListPage() {
   const hasActiveFilters = Boolean(statusFilter || appliedCode);
 
   return (
-    <main className="min-h-screen flex items-center justify-center bg-gradient-to-br from-red-600 via-slate-900 to-blue-600 p-4 sm:p-6">
-      <div className="bg-white border-4 border-black shadow-[8px_8px_0px_0px_#000] p-6 sm:p-8 max-w-4xl w-full space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-black pb-4">
+    <main className="min-h-screen flex items-center justify-center bg-gradient-to-br from-red-600 via-slate-900 to-blue-600 p-3 sm:p-6">
+      <div className="bg-white border-4 border-black shadow-[8px_8px_0px_0px_#000] p-4 sm:p-8 max-w-4xl w-full space-y-5 sm:space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 border-b-2 border-black pb-4">
           <button
             type="button"
             onClick={handleExitAdmin}
-            className="inline-flex items-center gap-2 px-3 py-1.5 bg-white text-black text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#000] hover:bg-amber-300 hover:-translate-y-0.5 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all cursor-pointer"
+            className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 bg-white text-black text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#000] hover:bg-amber-300 hover:-translate-y-0.5 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all cursor-pointer"
           >
             <span>&larr;</span>
             <span>Inapoi</span>
           </button>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
             <GameLogo compact />
             <div>
-              <h1 className="text-2xl font-black tracking-tight text-black leading-none">
+              <h1 className="text-xl sm:text-2xl font-black tracking-tight text-black leading-none">
                 <span className="text-red-600">ALL</span>{' '}
                 <span className="text-blue-600">GAMES</span>
               </h1>
@@ -340,11 +340,10 @@ export default function GamesListPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="w-full sm:w-auto flex items-center gap-2">
             <Link
               href="/create"
-              onClick={lockSession}
-              className="px-3 py-1.5 bg-red-600 text-white text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#000] hover:bg-red-500 hover:-translate-y-0.5 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all cursor-pointer"
+              className="flex-1 sm:flex-none text-center px-3 py-1.5 bg-red-600 text-white text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#000] hover:bg-red-500 hover:-translate-y-0.5 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all cursor-pointer"
             >
               + Joc nou
             </Link>
@@ -352,15 +351,15 @@ export default function GamesListPage() {
               type="button"
               onClick={() => fetchGames()}
               disabled={isLoading}
-              className="px-3 py-1.5 bg-slate-100 text-black text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#000] hover:bg-amber-300 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-50 transition-all cursor-pointer"
+              className="flex-1 sm:flex-none px-3 py-1.5 bg-slate-100 text-black text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#000] hover:bg-amber-300 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-50 transition-all cursor-pointer"
             >
               Actualizeaza
             </button>
           </div>
         </div>
 
-        <div className="p-4 bg-slate-100 border-2 border-black shadow-[4px_4px_0px_0px_#000] space-y-4">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="p-3 sm:p-4 bg-slate-100 border-2 border-black shadow-[4px_4px_0px_0px_#000] space-y-4">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             {STATUS_TABS.map((tab) => {
               const isActive = statusFilter === tab.value;
               return (
@@ -368,7 +367,7 @@ export default function GamesListPage() {
                   key={tab.value || 'all'}
                   type="button"
                   onClick={() => handleStatusChange(tab.value)}
-                  className={`px-3 py-1.5 text-xs font-black uppercase tracking-wider border-2 border-black transition-all cursor-pointer ${
+                  className={`px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-black uppercase tracking-wider border-2 border-black transition-all cursor-pointer ${
                     isActive
                       ? 'bg-black text-amber-300 shadow-[2px_2px_0px_0px_#fbbf24]'
                       : 'bg-white text-black shadow-[2px_2px_0px_0px_#000] hover:bg-amber-200'
@@ -388,7 +387,7 @@ export default function GamesListPage() {
                 value={codeInput}
                 onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
                 placeholder="Cauta cod (9 caractere)"
-                className="flex-1 min-w-[190px] px-3 py-2 bg-white border-2 border-black text-black font-mono text-xs font-black tracking-widest uppercase focus:outline-none focus:bg-blue-50 shadow-[2px_2px_0px_0px_#000]"
+                className="flex-1 min-w-[140px] sm:min-w-[190px] px-3 py-2 bg-white border-2 border-black text-black font-mono text-xs font-black tracking-widest uppercase focus:outline-none focus:bg-blue-50 shadow-[2px_2px_0px_0px_#000]"
               />
               <button
                 type="submit"
@@ -407,7 +406,7 @@ export default function GamesListPage() {
               )}
             </form>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center justify-between sm:justify-start gap-2 shrink-0">
               <span className="text-xs font-black uppercase text-slate-700">Pe pagina:</span>
               <div className="flex items-center gap-1">
                 {PAGE_SIZE_OPTIONS.map((size) => (
@@ -474,17 +473,17 @@ export default function GamesListPage() {
               return (
                 <div
                   key={game.guid}
-                  className="border-2 border-black bg-white shadow-[4px_4px_0px_0px_#000] p-4 space-y-3"
+                  className="border-2 border-black bg-white shadow-[4px_4px_0px_0px_#000] p-3 sm:p-4 space-y-3"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/20 pb-2.5">
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                       <span
-                        className={`px-2.5 py-0.5 text-[11px] font-black uppercase tracking-wider border-2 border-black ${statusInfo.badgeClass}`}
+                        className={`px-2 sm:px-2.5 py-0.5 text-[11px] font-black uppercase tracking-wider border-2 border-black ${statusInfo.badgeClass}`}
                       >
                         {statusInfo.label}
                       </span>
                       {game.code && (
-                        <span className="px-2.5 py-0.5 bg-slate-100 text-black font-mono text-xs font-black tracking-wider border-2 border-black">
+                        <span className="px-2 sm:px-2.5 py-0.5 bg-slate-100 text-black font-mono text-xs font-black tracking-wider border-2 border-black">
                           {game.code}
                         </span>
                       )}
@@ -500,7 +499,7 @@ export default function GamesListPage() {
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr_auto] items-center gap-3">
+                  <div className="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr_auto] items-center gap-2.5 sm:gap-3">
                     <div className="p-2.5 bg-red-50 border-2 border-black flex items-center justify-between gap-2">
                       <div className="min-w-0">
                         <p className="text-[10px] font-black uppercase text-red-700">Jucator 1</p>
@@ -551,16 +550,14 @@ export default function GamesListPage() {
                       {game.status === 'waiting' && game.code && (
                         <Link
                           href={`/join?code=${game.code}`}
-                          onClick={lockSession}
-                          className="px-3 py-2 bg-blue-600 text-white text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#000] hover:bg-blue-500 hover:-translate-y-0.5 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all cursor-pointer"
+                          className="flex-1 md:flex-none text-center px-3 py-2 bg-blue-600 text-white text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#000] hover:bg-blue-500 hover:-translate-y-0.5 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all cursor-pointer"
                         >
                           Intra
                         </Link>
                       )}
                       <Link
                         href={`/game/${game.guid}`}
-                        onClick={lockSession}
-                        className="px-3 py-2 bg-amber-300 text-black text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#000] hover:bg-amber-400 hover:-translate-y-0.5 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all cursor-pointer"
+                        className="flex-1 md:flex-none text-center px-3 py-2 bg-amber-300 text-black text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#000] hover:bg-amber-400 hover:-translate-y-0.5 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all cursor-pointer"
                       >
                         Detalii
                       </Link>
@@ -572,24 +569,24 @@ export default function GamesListPage() {
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t-2 border-black pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3 border-t-2 border-black pt-4">
           <button
             type="button"
             onClick={() => setPage((prev) => Math.max(1, prev - 1))}
             disabled={page <= 1 || isLoading}
-            className="px-4 py-2 bg-white text-black text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#000] hover:bg-amber-300 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer"
+            className="px-3 sm:px-4 py-2 bg-white text-black text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#000] hover:bg-amber-300 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer"
           >
             &larr; Anterior
           </button>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1 sm:gap-1.5">
             {visiblePages.map((pageNumber) => (
               <button
                 key={pageNumber}
                 type="button"
                 onClick={() => setPage(pageNumber)}
                 disabled={isLoading}
-                className={`w-9 h-9 text-xs font-black border-2 border-black transition-all cursor-pointer ${
+                className={`w-8 h-8 sm:w-9 sm:h-9 text-xs font-black border-2 border-black transition-all cursor-pointer ${
                   pageNumber === page
                     ? 'bg-black text-amber-300 shadow-[2px_2px_0px_0px_#fbbf24]'
                     : 'bg-white text-black shadow-[2px_2px_0px_0px_#000] hover:bg-amber-200'
@@ -604,7 +601,7 @@ export default function GamesListPage() {
             type="button"
             onClick={() => setPage((prev) => Math.min(totalPages, prev + 1))}
             disabled={page >= totalPages || pagination.total === 0 || isLoading}
-            className="px-4 py-2 bg-white text-black text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#000] hover:bg-amber-300 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer"
+            className="px-3 sm:px-4 py-2 bg-white text-black text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#000] hover:bg-amber-300 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer"
           >
             Urmator &rarr;
           </button>

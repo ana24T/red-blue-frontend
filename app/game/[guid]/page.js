@@ -78,6 +78,46 @@ function formatCountdown(deadline, nowMs) {
   return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
 }
 
+async function copyTextToClipboard(text) {
+  if (navigator.clipboard && window.isSecureContext) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {}
+  }
+
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.style.position = 'fixed';
+  textarea.style.top = '0';
+  textarea.style.left = '0';
+  textarea.style.width = '1px';
+  textarea.style.height = '1px';
+  textarea.style.opacity = '0';
+  textarea.style.fontSize = '16px';
+  document.body.appendChild(textarea);
+
+  textarea.focus({ preventScroll: true });
+  textarea.select();
+  textarea.setSelectionRange(0, text.length);
+
+  let copied = false;
+  try {
+    copied = document.execCommand('copy');
+  } catch {
+    copied = false;
+  }
+
+  textarea.blur();
+  document.body.removeChild(textarea);
+
+  if (!copied) {
+    window.prompt('Copiaza manual:', text);
+  }
+
+  return copied;
+}
+
 function GameContent() {
   const params = useParams();
   const guid = params?.guid;
@@ -321,14 +361,14 @@ function GameContent() {
       return;
     }
 
-    try {
-      await navigator.clipboard.writeText(game.code);
+    const copied = await copyTextToClipboard(game.code);
+    if (copied) {
       setCopiedCode(true);
       triggerToast('Codul camerei a fost copiat!');
       setTimeout(() => {
         setCopiedCode(false);
       }, 2200);
-    } catch {
+    } else {
       setCopiedCode(false);
     }
   }
@@ -338,15 +378,15 @@ function GameContent() {
       return;
     }
 
-    try {
-      const inviteUrl = `${window.location.origin}/join?code=${game.code}`;
-      await navigator.clipboard.writeText(inviteUrl);
+    const inviteUrl = `${window.location.origin}/join?code=${game.code}`;
+    const copied = await copyTextToClipboard(inviteUrl);
+    if (copied) {
       setCopiedLink(true);
       triggerToast('Link-ul de invitatie a fost copiat!');
       setTimeout(() => {
         setCopiedLink(false);
       }, 2200);
-    } catch {
+    } else {
       setCopiedLink(false);
     }
   }
@@ -407,8 +447,8 @@ function GameContent() {
 
   if (isLoading) {
     return (
-      <main className="min-h-screen flex items-center justify-center bg-gradient-to-br from-red-600 via-slate-900 to-blue-600 p-6">
-        <div className="bg-white border-4 border-black shadow-[8px_8px_0px_0px_#000] p-8 font-black uppercase tracking-wider text-black">
+      <main className="min-h-screen flex items-center justify-center bg-gradient-to-br from-red-600 via-slate-900 to-blue-600 p-4 sm:p-6">
+        <div className="bg-white border-4 border-black shadow-[8px_8px_0px_0px_#000] p-6 sm:p-8 font-black uppercase tracking-wider text-black text-center">
           Se incarca sesiunea de joc...
         </div>
       </main>
@@ -417,8 +457,8 @@ function GameContent() {
 
   if (error || !game) {
     return (
-      <main className="min-h-screen flex items-center justify-center bg-gradient-to-br from-red-600 via-slate-900 to-blue-600 p-6">
-        <div className="bg-white border-4 border-black shadow-[8px_8px_0px_0px_#000] p-8 max-w-md w-full text-center space-y-5">
+      <main className="min-h-screen flex items-center justify-center bg-gradient-to-br from-red-600 via-slate-900 to-blue-600 p-4 sm:p-6">
+        <div className="bg-white border-4 border-black shadow-[8px_8px_0px_0px_#000] p-6 sm:p-8 max-w-md w-full text-center space-y-5">
           <p className="text-red-700 font-black uppercase">{error || 'Jocul nu exista.'}</p>
           <Link
             href="/"
@@ -491,7 +531,7 @@ function GameContent() {
         : null;
 
   return (
-    <main className="min-h-screen flex items-center justify-center bg-gradient-to-br from-red-600 via-slate-900 to-blue-600 p-6">
+    <main className="min-h-screen flex items-center justify-center bg-gradient-to-br from-red-600 via-slate-900 to-blue-600 p-3 sm:p-6">
       {showConfetti && (
         <div className="fixed inset-0 z-50 pointer-events-none overflow-hidden">
           {CONFETTI_PIECES.map((piece, index) => (
@@ -511,19 +551,19 @@ function GameContent() {
       )}
 
       {toastMessage && (
-        <div className="fixed bottom-5 right-5 z-50 px-4 py-3 bg-amber-300 text-black text-xs font-black uppercase tracking-wider border-2 border-black shadow-[4px_4px_0px_0px_#000]">
+        <div className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-5 sm:bottom-5 z-50 px-4 py-3 bg-amber-300 text-black text-xs font-black uppercase tracking-wider text-center sm:text-left border-2 border-black shadow-[4px_4px_0px_0px_#000]">
           {toastMessage}
         </div>
       )}
 
       {showAbandonModal && (
         <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-          <div className="bg-white border-4 border-black shadow-[8px_8px_0px_0px_#000] p-6 max-w-md w-full space-y-4">
+          <div className="bg-white border-4 border-black shadow-[8px_8px_0px_0px_#000] p-5 sm:p-6 max-w-md w-full space-y-4">
             <div className="space-y-2">
               <span className="inline-block px-2.5 py-0.5 bg-red-600 text-white text-[11px] font-black uppercase tracking-wider border-2 border-black">
                 Confirmare abandon
               </span>
-              <h2 className="text-xl font-black uppercase tracking-tight text-black">
+              <h2 className="text-lg sm:text-xl font-black uppercase tracking-tight text-black">
                 Esti sigur ca vrei sa abandonezi?
               </h2>
               <p className="text-sm font-medium text-slate-700">
@@ -531,18 +571,18 @@ function GameContent() {
               </p>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 pt-2">
+            <div className="grid grid-cols-2 gap-2.5 sm:gap-3 pt-2">
               <button
                 type="button"
                 onClick={() => setShowAbandonModal(false)}
-                className="py-3 px-4 bg-white text-black text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#000] hover:bg-slate-100 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all cursor-pointer"
+                className="py-2.5 sm:py-3 px-3 sm:px-4 bg-white text-black text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#000] hover:bg-slate-100 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all cursor-pointer"
               >
                 Anuleaza
               </button>
               <button
                 type="button"
                 onClick={handleConfirmAbandon}
-                className="py-3 px-4 bg-red-600 text-white text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#000] hover:bg-red-500 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all cursor-pointer"
+                className="py-2.5 sm:py-3 px-3 sm:px-4 bg-red-600 text-white text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#000] hover:bg-red-500 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all cursor-pointer"
               >
                 Da, abandoneaza
               </button>
@@ -551,44 +591,46 @@ function GameContent() {
         </div>
       )}
 
-      <div className="bg-white border-4 border-black shadow-[8px_8px_0px_0px_#000] p-6 sm:p-8 max-w-2xl w-full space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-black pb-4">
+      <div className="bg-white border-4 border-black shadow-[8px_8px_0px_0px_#000] p-4 sm:p-8 max-w-2xl w-full space-y-5 sm:space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 border-b-2 border-black pb-4">
           <Link
             href="/"
-            className="inline-flex items-center gap-2 px-3 py-1.5 bg-white text-black text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#000] hover:bg-amber-300 hover:-translate-y-0.5 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all cursor-pointer"
+            className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 bg-white text-black text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#000] hover:bg-amber-300 hover:-translate-y-0.5 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all cursor-pointer"
           >
             <span>&larr;</span>
             <span>Inapoi</span>
           </Link>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
             <GameLogo compact />
-            <h1 className="text-2xl font-black tracking-tight text-black">
+            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-black">
               <span className="text-red-600">RED</span> + <span className="text-blue-600">BLUE</span>
             </h1>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={toggleSound}
-              className={`px-2.5 py-1 text-[11px] font-black uppercase border-2 border-black shadow-[2px_2px_0px_0px_#000] hover:bg-amber-300 active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all cursor-pointer ${
-                soundEnabled ? 'bg-white text-black' : 'bg-slate-200 text-slate-600'
-              }`}
-            >
-              {soundEnabled ? 'Sunet ON' : 'Sunet OFF'}
-            </button>
+          <div className="w-full sm:w-auto flex flex-wrap items-center justify-between sm:justify-end gap-1.5 sm:gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <button
+                type="button"
+                onClick={toggleSound}
+                className={`px-2.5 py-1 text-[11px] font-black uppercase border-2 border-black shadow-[2px_2px_0px_0px_#000] hover:bg-amber-300 active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all cursor-pointer ${
+                  soundEnabled ? 'bg-white text-black' : 'bg-slate-200 text-slate-600'
+                }`}
+              >
+                {soundEnabled ? 'Sunet ON' : 'Sunet OFF'}
+              </button>
+
+              <span
+                className={`px-2.5 py-1 text-[11px] font-black uppercase border-2 border-black ${
+                  isConnected ? 'bg-emerald-300 text-black' : 'bg-slate-200 text-slate-600'
+                }`}
+              >
+                {isConnected ? 'LIVE' : 'OFFLINE'}
+              </span>
+            </div>
 
             <span
-              className={`px-2.5 py-1 text-[11px] font-black uppercase border-2 border-black ${
-                isConnected ? 'bg-emerald-300 text-black' : 'bg-slate-200 text-slate-600'
-              }`}
-            >
-              {isConnected ? 'LIVE' : 'OFFLINE'}
-            </span>
-
-            <span
-              className={`px-3 py-1 text-xs font-black uppercase tracking-wider border-2 border-black shadow-[2px_2px_0px_0px_#000] ${statusInfo.badgeClass}`}
+              className={`px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-black uppercase tracking-wider border-2 border-black shadow-[2px_2px_0px_0px_#000] ${statusInfo.badgeClass}`}
             >
               {statusInfo.label}
             </span>
@@ -596,34 +638,34 @@ function GameContent() {
         </div>
 
         {game.status === 'waiting' && game.code && (
-          <div className="p-4 bg-slate-100 border-2 border-black shadow-[4px_4px_0px_0px_#000] space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="p-3 sm:p-4 bg-slate-100 border-2 border-black shadow-[4px_4px_0px_0px_#000] space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <p className="text-xs font-black uppercase tracking-wider text-black">
                 Cod camera (9 caractere)
               </p>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-2 w-full sm:w-auto">
                 <button
                   type="button"
                   onClick={handleCopyCode}
-                  className="py-1.5 px-3.5 bg-black text-white text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#fbbf24] hover:bg-amber-300 hover:text-black hover:shadow-[3px_3px_0px_0px_#000] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all cursor-pointer"
+                  className="flex-1 sm:flex-none py-1.5 px-3 sm:px-3.5 bg-black text-white text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#fbbf24] hover:bg-amber-300 hover:text-black hover:shadow-[3px_3px_0px_0px_#000] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all cursor-pointer"
                 >
                   {copiedCode ? 'Cod copiat!' : 'Copiaza codul'}
                 </button>
                 <button
                   type="button"
                   onClick={handleCopyLink}
-                  className="py-1.5 px-3.5 bg-blue-600 text-white text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#000] hover:bg-blue-500 hover:-translate-y-0.5 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all cursor-pointer"
+                  className="flex-1 sm:flex-none py-1.5 px-3 sm:px-3.5 bg-blue-600 text-white text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#000] hover:bg-blue-500 hover:-translate-y-0.5 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all cursor-pointer"
                 >
                   {copiedLink ? 'Link copiat!' : 'Copiaza link'}
                 </button>
               </div>
             </div>
 
-            <div className="grid grid-cols-9 gap-1.5 sm:gap-2">
+            <div className="grid grid-cols-9 gap-1 sm:gap-2">
               {game.code.split('').map((char, index) => (
                 <div
                   key={index}
-                  className="aspect-square flex items-center justify-center bg-white border-2 border-black shadow-[2px_2px_0px_0px_#000] font-mono font-black text-base sm:text-xl text-black select-all"
+                  className="aspect-square flex items-center justify-center bg-white border-2 border-black shadow-[2px_2px_0px_0px_#000] font-mono font-black text-sm sm:text-xl text-black select-all"
                 >
                   {char}
                 </div>
@@ -632,7 +674,7 @@ function GameContent() {
           </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-stretch gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-stretch gap-3 sm:gap-4">
           <div className="border-2 border-black bg-red-50 shadow-[4px_4px_0px_0px_#000] flex flex-col justify-between">
             <div className="bg-red-600 text-white px-3 py-2 border-b-2 border-black flex items-center justify-between gap-2">
               <span className="text-xs font-black uppercase tracking-wider">Jucator 1</span>
@@ -658,13 +700,13 @@ function GameContent() {
               </div>
             </div>
 
-            <div className="p-4 space-y-3">
+            <div className="p-3 sm:p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-xl font-black text-black truncate">{game.player1.name}</p>
+                <p className="text-lg sm:text-xl font-black text-black truncate">{game.player1.name}</p>
                 <div className="text-right shrink-0">
                   <p className="text-[10px] font-black uppercase text-slate-600">Scor total</p>
                   <p
-                    className={`text-2xl font-black ${
+                    className={`text-xl sm:text-2xl font-black ${
                       game.player1.score > 0
                         ? 'text-emerald-700'
                         : game.player1.score < 0
@@ -707,7 +749,7 @@ function GameContent() {
           </div>
 
           <div className="flex items-center justify-center">
-            <div className="w-12 h-12 bg-black text-white border-2 border-black shadow-[3px_3px_0px_0px_#dc2626] flex items-center justify-center font-black text-lg tracking-wider select-none">
+            <div className="w-10 h-10 sm:w-12 sm:h-12 bg-black text-white border-2 border-black shadow-[3px_3px_0px_0px_#dc2626] flex items-center justify-center font-black text-base sm:text-lg tracking-wider select-none">
               VS
             </div>
           </div>
@@ -737,15 +779,15 @@ function GameContent() {
               </div>
             </div>
 
-            <div className="p-4 space-y-3">
+            <div className="p-3 sm:p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-xl font-black text-black truncate">
+                <p className="text-lg sm:text-xl font-black text-black truncate">
                   {game.player2?.name || 'Se asteapta...'}
                 </p>
                 <div className="text-right shrink-0">
                   <p className="text-[10px] font-black uppercase text-slate-600">Scor total</p>
                   <p
-                    className={`text-2xl font-black ${
+                    className={`text-xl sm:text-2xl font-black ${
                       (game.player2?.score ?? 0) > 0
                         ? 'text-emerald-700'
                         : (game.player2?.score ?? 0) < 0
@@ -788,7 +830,7 @@ function GameContent() {
           </div>
         </div>
 
-        <div className="p-4 bg-slate-50 border-2 border-black shadow-[4px_4px_0px_0px_#000] space-y-4">
+        <div className="p-3 sm:p-4 bg-slate-50 border-2 border-black shadow-[4px_4px_0px_0px_#000] space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-black uppercase tracking-wider text-black">
               Progres runde
@@ -832,7 +874,7 @@ function GameContent() {
               return (
                 <div
                   key={round}
-                  className={`py-1.5 text-center text-xs font-black border-2 border-black select-none ${boxClass}`}
+                  className={`py-1.5 px-1 text-center text-[11px] sm:text-xs font-black border-2 border-black select-none whitespace-nowrap ${boxClass}`}
                 >
                   {round}
                   {round >= 9 ? ' x2' : ''}
@@ -918,7 +960,7 @@ function GameContent() {
           {game.status === 'in_progress' && isParticipant && (
             <div className="space-y-3 pt-2 border-t-2 border-black">
               {mySubmitted ? (
-                <div className="p-3 bg-amber-100 border-2 border-black text-center text-sm font-black text-black uppercase">
+                <div className="p-3 bg-amber-100 border-2 border-black text-center text-xs sm:text-sm font-black text-black uppercase">
                   Alegerea ta pentru runda {game.currentRound} a fost trimisa. Se asteapta adversarul...
                 </div>
               ) : (
@@ -928,12 +970,12 @@ function GameContent() {
                       ? `Adversarul a ales deja in runda ${game.currentRound}! Trimite alegerea ta:`
                       : `Runda ${game.currentRound}: alege cartea ta`}
                   </p>
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-2 gap-3 sm:gap-4">
                     <button
                       type="button"
                       onClick={() => handleSelectChoice('RED')}
                       disabled={!isConnected}
-                      className="py-4 px-5 bg-red-600 text-white font-black text-lg uppercase tracking-wider border-2 border-black shadow-[4px_4px_0px_0px_#000] hover:bg-red-500 hover:-translate-y-0.5 hover:shadow-[6px_6px_0px_0px_#000] active:translate-x-[3px] active:translate-y-[3px] active:shadow-[1px_1px_0px_0px_#000] disabled:opacity-50 transition-all cursor-pointer"
+                      className="py-3.5 sm:py-4 px-4 sm:px-5 bg-red-600 text-white font-black text-base sm:text-lg uppercase tracking-wider border-2 border-black shadow-[4px_4px_0px_0px_#000] hover:bg-red-500 hover:-translate-y-0.5 hover:shadow-[6px_6px_0px_0px_#000] active:translate-x-[3px] active:translate-y-[3px] active:shadow-[1px_1px_0px_0px_#000] disabled:opacity-50 transition-all cursor-pointer"
                     >
                       RED
                     </button>
@@ -941,7 +983,7 @@ function GameContent() {
                       type="button"
                       onClick={() => handleSelectChoice('BLUE')}
                       disabled={!isConnected}
-                      className="py-4 px-5 bg-blue-600 text-white font-black text-lg uppercase tracking-wider border-2 border-black shadow-[4px_4px_0px_0px_#000] hover:bg-blue-500 hover:-translate-y-0.5 hover:shadow-[6px_6px_0px_0px_#000] active:translate-x-[3px] active:translate-y-[3px] active:shadow-[1px_1px_0px_0px_#000] disabled:opacity-50 transition-all cursor-pointer"
+                      className="py-3.5 sm:py-4 px-4 sm:px-5 bg-blue-600 text-white font-black text-base sm:text-lg uppercase tracking-wider border-2 border-black shadow-[4px_4px_0px_0px_#000] hover:bg-blue-500 hover:-translate-y-0.5 hover:shadow-[6px_6px_0px_0px_#000] active:translate-x-[3px] active:translate-y-[3px] active:shadow-[1px_1px_0px_0px_#000] disabled:opacity-50 transition-all cursor-pointer"
                     >
                       BLUE
                     </button>
@@ -954,7 +996,7 @@ function GameContent() {
                   type="button"
                   onClick={() => setShowAbandonModal(true)}
                   disabled={!isConnected}
-                  className="px-3.5 py-2 bg-white text-red-700 text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#000] hover:bg-red-600 hover:text-white active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-50 transition-all cursor-pointer"
+                  className="w-full sm:w-auto px-3.5 py-2 bg-white text-red-700 text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#000] hover:bg-red-600 hover:text-white active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-50 transition-all cursor-pointer"
                 >
                   Abandoneaza jocul
                 </button>
@@ -963,9 +1005,9 @@ function GameContent() {
           )}
 
           {(game.status === 'finished' || game.status === 'abandoned') && (
-            <div className="p-5 bg-white border-2 border-black shadow-[4px_4px_0px_0px_#000] space-y-4 animate-round-reveal">
+            <div className="p-4 sm:p-5 bg-white border-2 border-black shadow-[4px_4px_0px_0px_#000] space-y-4 animate-round-reveal">
               <div className="text-center space-y-1">
-                <p className="text-lg font-black uppercase tracking-wider text-black">
+                <p className="text-base sm:text-lg font-black uppercase tracking-wider text-black">
                   {game.status === 'abandoned'
                     ? 'Partida a fost abandonata!'
                     : 'Partida s-a incheiat!'}
@@ -1035,9 +1077,9 @@ function GameContent() {
               <div className="text-center pt-1">
                 <Link
                   href="/create"
-                  className="inline-block py-3 px-6 bg-amber-300 text-black text-xs font-black uppercase tracking-wider border-2 border-black shadow-[4px_4px_0px_0px_#000] hover:bg-amber-400 hover:-translate-y-0.5 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all cursor-pointer"
+                  className="inline-block w-full sm:w-auto py-3 px-6 bg-amber-300 text-black text-xs font-black uppercase tracking-wider border-2 border-black shadow-[4px_4px_0px_0px_#000] hover:bg-amber-400 hover:-translate-y-0.5 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all cursor-pointer"
                 >
-                 Joaca un meci nou 
+                  Joaca un meci nou
                 </Link>
               </div>
             </div>
@@ -1046,30 +1088,30 @@ function GameContent() {
 
         {historyRounds.length > 0 && (
           <div className="border-2 border-black bg-white shadow-[4px_4px_0px_0px_#000] overflow-hidden">
-            <div className="bg-black text-white px-4 py-2 text-xs font-black uppercase tracking-wider flex items-center justify-between">
+            <div className="bg-black text-white px-3 sm:px-4 py-2 text-xs font-black uppercase tracking-wider flex items-center justify-between">
               <span>Istoric runde</span>
               <span>{historyRounds.length} / 10</span>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-xs text-left border-collapse">
+              <table className="w-full text-xs text-left border-collapse whitespace-nowrap">
                 <thead>
                   <tr className="bg-slate-100 border-b-2 border-black font-black uppercase text-black">
-                    <th className="py-2 px-3 border-r border-black">Runda</th>
-                    <th className="py-2 px-3 border-r border-black">{game.player1.name}</th>
-                    <th className="py-2 px-3 border-r border-black">Puncte P1</th>
-                    <th className="py-2 px-3 border-r border-black">{game.player2?.name}</th>
-                    <th className="py-2 px-3">Puncte P2</th>
+                    <th className="py-2 px-2 sm:px-3 border-r border-black">Runda</th>
+                    <th className="py-2 px-2 sm:px-3 border-r border-black">{game.player1.name}</th>
+                    <th className="py-2 px-2 sm:px-3 border-r border-black">Puncte P1</th>
+                    <th className="py-2 px-2 sm:px-3 border-r border-black">{game.player2?.name}</th>
+                    <th className="py-2 px-2 sm:px-3">Puncte P2</th>
                   </tr>
                 </thead>
                 <tbody>
                   {historyRounds.map((round) => (
                     <tr key={round.roundNumber} className="border-b border-slate-300 font-bold">
-                      <td className="py-2 px-3 border-r border-black font-black">
+                      <td className="py-2 px-2 sm:px-3 border-r border-black font-black">
                         #{round.roundNumber}
                         {round.multiplier > 1 ? ' (x2)' : ''}
                       </td>
                       <td
-                        className={`py-2 px-3 border-r border-black font-black ${
+                        className={`py-2 px-2 sm:px-3 border-r border-black font-black ${
                           round.player1Choice === 'RED'
                             ? 'text-red-600'
                             : round.player1Choice === 'BLUE'
@@ -1080,14 +1122,14 @@ function GameContent() {
                         {round.player1Choice || 'ABANDON'}
                       </td>
                       <td
-                        className={`py-2 px-3 border-r border-black font-black ${
+                        className={`py-2 px-2 sm:px-3 border-r border-black font-black ${
                           round.player1Points > 0 ? 'text-emerald-700' : 'text-red-700'
                         }`}
                       >
                         {formatPoints(round.player1Points)}
                       </td>
                       <td
-                        className={`py-2 px-3 border-r border-black font-black ${
+                        className={`py-2 px-2 sm:px-3 border-r border-black font-black ${
                           round.player2Choice === 'RED'
                             ? 'text-red-600'
                             : round.player2Choice === 'BLUE'
@@ -1098,7 +1140,7 @@ function GameContent() {
                         {round.player2Choice || 'ABANDON'}
                       </td>
                       <td
-                        className={`py-2 px-3 font-black ${
+                        className={`py-2 px-2 sm:px-3 font-black ${
                           round.player2Points > 0 ? 'text-emerald-700' : 'text-red-700'
                         }`}
                       >
@@ -1127,8 +1169,8 @@ export default function GamePage() {
   return (
     <Suspense
       fallback={
-        <main className="min-h-screen flex items-center justify-center bg-gradient-to-br from-red-600 via-slate-900 to-blue-600 p-6">
-          <div className="bg-white border-4 border-black shadow-[8px_8px_0px_0px_#000] p-8 font-black uppercase tracking-wider text-black">
+        <main className="min-h-screen flex items-center justify-center bg-gradient-to-br from-red-600 via-slate-900 to-blue-600 p-4 sm:p-6">
+          <div className="bg-white border-4 border-black shadow-[8px_8px_0px_0px_#000] p-6 sm:p-8 font-black uppercase tracking-wider text-black text-center">
             Se incarca sesiunea de joc...
           </div>
         </main>
