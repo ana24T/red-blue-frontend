@@ -1,7 +1,7 @@
 'use client';
 
 import { Suspense, useEffect, useRef, useState } from 'react';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import GameLogo from '../../../components/GameLogo';
 import { createGameSocket } from '../../../lib/socket';
@@ -120,6 +120,7 @@ async function copyTextToClipboard(text) {
 
 function GameContent() {
   const params = useParams();
+  const router = useRouter();
   const guid = params?.guid;
   const socketRef = useRef(null);
   const prevCompletedCountRef = useRef(null);
@@ -141,6 +142,7 @@ function GameContent() {
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [showAbandonModal, setShowAbandonModal] = useState(false);
   const [showConfetti, setShowConfetti] = useState(false);
+  const [rematchRequestedBy, setRematchRequestedBy] = useState([]);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -207,6 +209,8 @@ function GameContent() {
     let hasReceivedSocketState = false;
     prevCompletedCountRef.current = null;
     prevStatusRef.current = null;
+    setRematchRequestedBy([]);
+    setShowConfetti(false);
 
     try {
       const savedPlayer = sessionStorage.getItem(`redblue_player_${guid}`);
@@ -337,6 +341,34 @@ function GameContent() {
       setIsLoading(false);
     });
 
+    socket.on('rematch_status', (payload) => {
+      if (!isMounted) {
+        return;
+      }
+      setRematchRequestedBy(Array.isArray(payload?.requestedBy) ? payload.requestedBy : []);
+    });
+
+    socket.on('rematch_started', (payload) => {
+      if (!isMounted || !payload?.newGuid || !roleRef.current) {
+        return;
+      }
+
+      const myName =
+        roleRef.current === 'player1' ? payload.player1Name : payload.player2Name;
+
+      try {
+        sessionStorage.setItem(
+          `redblue_player_${payload.newGuid}`,
+          JSON.stringify({
+            role: roleRef.current,
+            name: myName,
+          })
+        );
+      } catch {}
+
+      router.push(`/game/${payload.newGuid}`);
+    });
+
     socket.on('game_error', (payload) => {
       if (isMounted && payload?.error) {
         setSocketError(payload.error);
@@ -350,11 +382,13 @@ function GameContent() {
       socket.off('connect');
       socket.off('disconnect');
       socket.off('game_state');
+      socket.off('rematch_status');
+      socket.off('rematch_started');
       socket.off('game_error');
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [guid]);
+  }, [guid, router]);
 
   async function handleCopyCode() {
     if (!game?.code) {
@@ -445,6 +479,28 @@ function GameContent() {
     setShowAbandonModal(false);
   }
 
+  function handleRequestRematch() {
+    if (
+      !socketRef.current ||
+      !game?.guid ||
+      !currentPlayer?.role ||
+      !isConnected ||
+      (game.status !== 'finished' && game.status !== 'abandoned')
+    ) {
+      return;
+    }
+
+    if (rematchRequestedBy.includes(currentPlayer.role)) {
+      return;
+    }
+
+    setSocketError('');
+    socketRef.current.emit('request_rematch', {
+      guid: game.guid,
+      role: currentPlayer.role,
+    });
+  }
+
   if (isLoading) {
     return (
       <main className="min-h-screen flex items-center justify-center bg-gradient-to-br from-red-600 via-slate-900 to-blue-600 p-4 sm:p-6">
@@ -519,6 +575,13 @@ function GameContent() {
 
   const mySubmitted = isPlayer1 ? p1Submitted : isPlayer2 ? p2Submitted : false;
   const opponentSubmitted = isPlayer1 ? p2Submitted : isPlayer2 ? p1Submitted : false;
+
+  const myRematchRequested = isParticipant && rematchRequestedBy.includes(currentPlayer.role);
+  const opponentRole = isPlayer1 ? 'player2' : isPlayer2 ? 'player1' : null;
+  const opponentRematchRequested = Boolean(
+    opponentRole && rematchRequestedBy.includes(opponentRole)
+  );
+  const opponentName = isPlayer1 ? game.player2?.name : game.player1.name;
 
   const isDoubleRound = game.currentRound >= 9;
   const p1Won = game.player1.score > 0;
@@ -1074,10 +1137,43 @@ function GameContent() {
                 </div>
               </div>
 
-              <div className="text-center pt-1">
+              {isParticipant && game.player2?.name && opponentRematchRequested && !myRematchRequested && (
+                <div className="p-3 bg-emerald-100 border-2 border-black text-center text-xs font-black uppercase text-black animate-pulse">
+                  {opponentName} vrea revansa! Apasa mai jos ca sa incepeti imediat un meci nou.
+                </div>
+              )}
+
+              {isParticipant && game.player2?.name && myRematchRequested && !opponentRematchRequested && (
+                <div className="p-3 bg-amber-100 border-2 border-black text-center text-xs font-black uppercase text-black">
+                  Ai cerut revansa. Se asteapta confirmarea lui {opponentName}...
+                </div>
+              )}
+
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
+                {isParticipant && game.player2?.name && (
+                  <button
+                    type="button"
+                    onClick={handleRequestRematch}
+                    disabled={!isConnected || myRematchRequested}
+                    className={`w-full sm:w-auto py-3 px-6 text-xs font-black uppercase tracking-wider border-2 border-black shadow-[4px_4px_0px_0px_#000] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-60 disabled:cursor-not-allowed transition-all cursor-pointer ${
+                      opponentRematchRequested && !myRematchRequested
+                        ? 'bg-emerald-400 text-black hover:bg-emerald-300 hover:-translate-y-0.5'
+                        : myRematchRequested
+                          ? 'bg-slate-200 text-slate-700'
+                          : 'bg-blue-600 text-white hover:bg-blue-500 hover:-translate-y-0.5'
+                    }`}
+                  >
+                    {myRematchRequested
+                      ? 'Se asteapta adversarul...'
+                      : opponentRematchRequested
+                        ? 'Accepta revansa'
+                        : 'Revansa (acelasi adversar)'}
+                  </button>
+                )}
+
                 <Link
                   href="/create"
-                  className="inline-block w-full sm:w-auto py-3 px-6 bg-amber-300 text-black text-xs font-black uppercase tracking-wider border-2 border-black shadow-[4px_4px_0px_0px_#000] hover:bg-amber-400 hover:-translate-y-0.5 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all cursor-pointer"
+                  className="inline-block w-full sm:w-auto text-center py-3 px-6 bg-amber-300 text-black text-xs font-black uppercase tracking-wider border-2 border-black shadow-[4px_4px_0px_0px_#000] hover:bg-amber-400 hover:-translate-y-0.5 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all cursor-pointer"
                 >
                   Joaca un meci nou
                 </Link>
