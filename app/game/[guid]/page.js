@@ -78,6 +78,57 @@ function formatCountdown(deadline, nowMs) {
   return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
 }
 
+function computeMatchStats(rounds) {
+  const totalPlayed = rounds.length;
+  if (totalPlayed === 0) {
+    return null;
+  }
+
+  let p1Red = 0;
+  let p1Blue = 0;
+  let p2Red = 0;
+  let p2Blue = 0;
+  let coopRounds = 0;
+  let betrayalRounds = 0;
+  let mutualDefectRounds = 0;
+
+  for (const round of rounds) {
+    if (round.player1Choice === 'RED') {
+      p1Red += 1;
+    } else if (round.player1Choice === 'BLUE') {
+      p1Blue += 1;
+    }
+
+    if (round.player2Choice === 'RED') {
+      p2Red += 1;
+    } else if (round.player2Choice === 'BLUE') {
+      p2Blue += 1;
+    }
+
+    if (round.player1Choice === 'RED' && round.player2Choice === 'RED') {
+      coopRounds += 1;
+    } else if (round.player1Choice === 'BLUE' && round.player2Choice === 'BLUE') {
+      mutualDefectRounds += 1;
+    } else {
+      betrayalRounds += 1;
+    }
+  }
+
+  return {
+    totalPlayed,
+    p1Red,
+    p1Blue,
+    p2Red,
+    p2Blue,
+    coopRounds,
+    betrayalRounds,
+    mutualDefectRounds,
+    coopRate: Math.round((coopRounds / totalPlayed) * 100),
+    p1RedPct: Math.round((p1Red / totalPlayed) * 100),
+    p2RedPct: Math.round((p2Red / totalPlayed) * 100),
+  };
+}
+
 async function copyTextToClipboard(text) {
   if (navigator.clipboard && window.isSecureContext) {
     try {
@@ -536,6 +587,8 @@ function GameContent() {
   const completedRounds = (game.rounds || [])
     .filter((r) => r.player1Choice && r.player2Choice)
     .sort((a, b) => a.roundNumber - b.roundNumber);
+
+  const matchStats = computeMatchStats(completedRounds);
 
   const historyRounds = (game.rounds || [])
     .filter(
@@ -1136,6 +1189,83 @@ function GameContent() {
                   </div>
                 </div>
               </div>
+
+              {matchStats && (
+                <div className="p-3 sm:p-4 bg-slate-50 border-2 border-black space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/20 pb-2">
+                    <p className="text-xs font-black uppercase tracking-wider text-black">
+                      Statistici meci ({matchStats.totalPlayed}{' '}
+                      {matchStats.totalPlayed === 1 ? 'runda jucata' : 'runde jucate'})
+                    </p>
+                    <span className="px-2 py-0.5 bg-amber-300 text-black text-[11px] font-black uppercase border border-black">
+                      Cooperare: {matchStats.coopRate}%
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 text-center">
+                    <div className="p-1.5 sm:p-2 bg-white border-2 border-black">
+                      <p className="text-[10px] font-black uppercase leading-tight text-slate-600">
+                        Cooperare (R+R)
+                      </p>
+                      <p className="text-base sm:text-lg font-black text-emerald-700">
+                        {matchStats.coopRounds}
+                      </p>
+                    </div>
+                    <div className="p-1.5 sm:p-2 bg-white border-2 border-black">
+                      <p className="text-[10px] font-black uppercase leading-tight text-slate-600">
+                        Tradare (R+B)
+                      </p>
+                      <p className="text-base sm:text-lg font-black text-amber-700">
+                        {matchStats.betrayalRounds}
+                      </p>
+                    </div>
+                    <div className="p-1.5 sm:p-2 bg-white border-2 border-black">
+                      <p className="text-[10px] font-black uppercase leading-tight text-slate-600">
+                        Blocaj (B+B)
+                      </p>
+                      <p className="text-base sm:text-lg font-black text-red-700">
+                        {matchStats.mutualDefectRounds}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="p-2.5 bg-white border-2 border-black space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-black uppercase">
+                        <span className="truncate text-black">{game.player1.name}</span>
+                        <span className="shrink-0">
+                          <span className="text-red-600">{matchStats.p1Red} RED</span>
+                          {' / '}
+                          <span className="text-blue-600">{matchStats.p1Blue} BLUE</span>
+                        </span>
+                      </div>
+                      <div className="h-3 w-full bg-blue-600 border border-black overflow-hidden flex">
+                        <div
+                          className="h-full bg-red-600 transition-all"
+                          style={{ width: `${matchStats.p1RedPct}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="p-2.5 bg-white border-2 border-black space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-black uppercase">
+                        <span className="truncate text-black">{game.player2?.name}</span>
+                        <span className="shrink-0">
+                          <span className="text-red-600">{matchStats.p2Red} RED</span>
+                          {' / '}
+                          <span className="text-blue-600">{matchStats.p2Blue} BLUE</span>
+                        </span>
+                      </div>
+                      <div className="h-3 w-full bg-blue-600 border border-black overflow-hidden flex">
+                        <div
+                          className="h-full bg-red-600 transition-all"
+                          style={{ width: `${matchStats.p2RedPct}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {isParticipant && game.player2?.name && opponentRematchRequested && !myRematchRequested && (
                 <div className="p-3 bg-emerald-100 border-2 border-black text-center text-xs font-black uppercase text-black animate-pulse">
