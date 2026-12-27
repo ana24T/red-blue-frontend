@@ -4,6 +4,7 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import GameLogo from '../../../components/GameLogo';
+import ScoreChart from '../../../components/ScoreChart';
 import { createGameSocket } from '../../../lib/socket';
 import {
   playGameOverSound,
@@ -1311,6 +1312,16 @@ function GameContent() {
             </div>
           )}
         </div>
+
+        {historyRounds.length > 0 && (
+          <ScoreChart
+            rounds={historyRounds}
+            player1Name={game.player1.name}
+            player2Name={game.player2?.name}
+            status={game.status}
+            abandonedBy={game.abandonedBy}
+          />
+        )}
 
         {historyRounds.length > 0 && (
           <div className="border-2 border-black bg-white shadow-[4px_4px_0px_0px_#000] overflow-hidden">
