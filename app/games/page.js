@@ -90,12 +90,18 @@ export default function GamesListPage() {
   });
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
+  const [gameToDelete, setGameToDelete] = useState(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   const lockSession = useCallback(() => {
     setIsAdminUnlocked(false);
     setGames([]);
     setPinInput('');
     setPinError('');
+    setGameToDelete(null);
+    setIsDeleting(false);
+    setDeleteError('');
     try {
       sessionStorage.removeItem('redblue_admin_unlocked');
     } catch {}
@@ -235,6 +241,41 @@ export default function GamesListPage() {
     setPage(1);
   }
 
+  async function handleConfirmDelete() {
+    if (!gameToDelete?.guid || isDeleting) {
+      return;
+    }
+
+    setIsDeleting(true);
+    setDeleteError('');
+
+    try {
+      const response = await fetch(`${API_URL}/api/games/${gameToDelete.guid}`, {
+        method: 'DELETE',
+      });
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        setDeleteError(data.error || 'Nu s-a putut sterge jocul.');
+        setIsDeleting(false);
+        return;
+      }
+
+      const shouldGoPrevPage = games.length === 1 && page > 1;
+      setGameToDelete(null);
+      setIsDeleting(false);
+
+      if (shouldGoPrevPage) {
+        setPage((prev) => Math.max(1, prev - 1));
+      } else {
+        fetchGames();
+      }
+    } catch {
+      setDeleteError('Nu se poate conecta la server. Verifica daca backend-ul ruleaza.');
+      setIsDeleting(false);
+    }
+  }
+
   if (!isAdminUnlocked) {
     return (
       <main className="min-h-screen flex items-center justify-center bg-gradient-to-br from-red-600 via-slate-900 to-blue-600 p-3 sm:p-6">
@@ -316,6 +357,57 @@ export default function GamesListPage() {
 
   return (
     <main className="min-h-screen flex items-center justify-center bg-gradient-to-br from-red-600 via-slate-900 to-blue-600 p-3 sm:p-6">
+      {gameToDelete && (
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+          <div className="bg-white border-4 border-black shadow-[8px_8px_0px_0px_#000] p-5 sm:p-6 max-w-md w-full space-y-4">
+            <div className="space-y-2">
+              <span className="inline-block px-2.5 py-0.5 bg-red-600 text-white text-[11px] font-black uppercase tracking-wider border-2 border-black">
+                Confirmare stergere
+              </span>
+              <h2 className="text-lg sm:text-xl font-black uppercase tracking-tight text-black">
+                Stergi aceasta sesiune de joc?
+              </h2>
+              <p className="text-sm font-medium text-slate-700">
+                Meciul{' '}
+                <span className="font-mono font-black text-black">
+                  {gameToDelete.code || gameToDelete.guid}
+                </span>{' '}
+                ({gameToDelete.player1?.name || '-'} vs{' '}
+                {gameToDelete.player2?.name || 'Se asteapta...'}) va fi sters permanent din baza de date.
+              </p>
+            </div>
+
+            {deleteError && (
+              <div className="p-3 bg-red-100 border-2 border-black text-xs font-bold text-red-800">
+                {deleteError}
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-2.5 sm:gap-3 pt-2">
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => {
+                  setGameToDelete(null);
+                  setDeleteError('');
+                }}
+                className="py-2.5 sm:py-3 px-3 sm:px-4 bg-white text-black text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#000] hover:bg-slate-100 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-50 transition-all cursor-pointer"
+              >
+                Anuleaza
+              </button>
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={handleConfirmDelete}
+                className="py-2.5 sm:py-3 px-3 sm:px-4 bg-red-600 text-white text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#000] hover:bg-red-500 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:opacity-50 transition-all cursor-pointer"
+              >
+                {isDeleting ? 'Se sterge...' : 'Da, sterge'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="bg-white border-4 border-black shadow-[8px_8px_0px_0px_#000] p-4 sm:p-8 max-w-4xl w-full space-y-5 sm:space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 border-b-2 border-black pb-4">
           <button
@@ -561,6 +653,16 @@ export default function GamesListPage() {
                       >
                         Detalii
                       </Link>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteError('');
+                          setGameToDelete(game);
+                        }}
+                        className="flex-1 md:flex-none text-center px-3 py-2 bg-white text-red-700 text-xs font-black uppercase tracking-wider border-2 border-black shadow-[3px_3px_0px_0px_#000] hover:bg-red-600 hover:text-white hover:-translate-y-0.5 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all cursor-pointer"
+                      >
+                        Sterge
+                      </button>
                     </div>
                   </div>
                 </div>
