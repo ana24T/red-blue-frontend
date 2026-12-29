@@ -132,6 +132,13 @@ export default function Home() {
           >
             {showRules ? 'Inchide regulile' : 'Regulile jocului'}
           </button>
+
+          <Link
+            href="/leaderboard"
+            className="w-full py-3 px-4 bg-emerald-400 text-black font-black uppercase tracking-wider text-sm border-2 border-black shadow-[4px_4px_0px_0px_#000] hover:bg-emerald-300 hover:-translate-y-0.5 hover:shadow-[5px_5px_0px_0px_#000] active:translate-x-[3px] active:translate-y-[3px] active:shadow-[1px_1px_0px_0px_#000] transition-all cursor-pointer"
+          >
+            Clasament jucatori
+          </Link>
         </div>
 
         {showRules && (
